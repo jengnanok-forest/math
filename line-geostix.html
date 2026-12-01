@@ -1,0 +1,2038 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>數學扣條 GeoStix 互動教學實驗室</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    body {
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+      overflow: hidden;
+      background-color: #f8fafc;
+    }
+    /* 點陣工作區背景 */
+    .canvas-grid-bg {
+      background-color: #ffffff;
+      background-image:
+        radial-gradient(#cbd5e1 1.35px, transparent 1.35px),
+        linear-gradient(to right, rgba(226, 232, 240, 0.45) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(226, 232, 240, 0.45) 1px, transparent 1px);
+      background-size: 30px 30px, 150px 150px, 150px 150px;
+      background-position: 0 0;
+    }
+    .canvas-plain-bg {
+      background-color: #ffffff;
+    }
+    /* 淺木紋工具列質感 */
+    .wood-panel {
+      background: linear-gradient(180deg, #fcfaf7 0%, #f5efe6 100%);
+      border-color: #e6dccf;
+    }
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.9; }
+      50% { transform: scale(1.15); opacity: 0.5; }
+      100% { transform: scale(0.95); opacity: 0.9; }
+    }
+    .animate-pulse-ring {
+      animation: pulseRing 1.4s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col text-slate-800">
+
+  <!-- 頂部導覽與工具控制列 -->
+  <header class="h-11 bg-white border-b border-slate-200 px-2 sm:px-3 flex items-center justify-between shadow-sm z-20 shrink-0">
+    <!-- 品牌標題 -->
+    <div class="flex items-center gap-2.5">
+      <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-rose-500 via-amber-500 to-blue-600 flex items-center justify-center text-white shadow-sm">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="12 3 21 19 3 19"></polygon>
+          <circle cx="12" cy="3" r="1.5" fill="white"></circle>
+          <circle cx="21" cy="19" r="1.5" fill="white"></circle>
+          <circle cx="3" cy="19" r="1.5" fill="white"></circle>
+        </svg>
+      </div>
+      <div>
+        <h1 class="font-bold text-sm sm:text-base tracking-tight text-slate-800 leading-tight">數學扣條互動教學實驗室</h1>
+        <p class="text-[10px] text-slate-500 hidden lg:block">GeoStix 幾何連桿與多邊形探索工具</p>
+      </div>
+    </div>
+
+    <!-- 中央輔助顯示開關群組 -->
+    <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto py-1">
+      <!-- 長度單位切換 -->
+      <button id="btnUnitMode" onclick="toggleUnitMode()" title="切換教學整數單位與實測公分數"
+        class="px-2 py-1 rounded-md text-[11px] font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition flex items-center gap-1.5 shrink-0">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 6H3M21 6v12H3V6M7 6v4M11 6v3M15 6v4M19 6v3"/></svg>
+        <span id="unitModeLabel">單位：教學整數 (5~10)</span>
+      </button>
+
+      <!-- 顯示長度 -->
+      <button id="btnToggleLength" onclick="toggleOption('showLengths')"
+        class="px-2 py-1 rounded-md text-[11px] font-medium border transition flex items-center gap-1 shrink-0 bg-emerald-50 border-emerald-300 text-emerald-800">
+        <span>長度</span>
+      </button>
+
+      <!-- 顯示角度 -->
+      <button id="btnToggleAngle" onclick="toggleOption('showAngles')"
+        class="px-2 py-1 rounded-md text-[11px] font-medium border transition flex items-center gap-1 shrink-0 bg-emerald-50 border-emerald-300 text-emerald-800">
+        <span>角度 (°)</span>
+      </button>
+
+      <!-- 15度角度吸附 -->
+      <button id="btnToggleAngleSnap" onclick="toggleOption('angleSnap')"
+        class="px-2 py-1 rounded-md text-[11px] font-medium border transition flex items-center gap-1 shrink-0 bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200">
+        <span>15°吸附</span>
+      </button>
+
+      <!-- 鎖定角度：已扣接的圖形變成剛體 -->
+      <button id="btnToggleAngleLock" onclick="toggleAngleLock()" title="鎖住已排好的圖形：拖曳時只會整體旋轉或移動，角度不會改變"
+        class="px-2 py-1 rounded-md text-[11px] font-medium border transition flex items-center gap-1 shrink-0 bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200">
+        <span id="lockIcon">🔓</span><span>鎖定角度</span>
+      </button>
+
+      <!-- 網格背景 -->
+      <button id="btnToggleGrid" onclick="toggleOption('showGrid')"
+        class="px-2 py-1 rounded-md text-[11px] font-medium border transition flex items-center gap-1 shrink-0 bg-emerald-50 border-emerald-300 text-emerald-800 hidden md:flex">
+        <span>網格</span>
+      </button>
+    </div>
+
+    <!-- 右側教學任務與範本按鈕 -->
+    <div class="flex items-center gap-2 shrink-0">
+      <button onclick="openDrawer('presets')" id="btnPresetDrawer"
+        class="px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold bg-indigo-500 hover:bg-indigo-600 text-white shadow-sm transition flex items-center gap-1.5">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        <span>範本</span>
+      </button>
+      <button onclick="openDrawer('tasks')" id="btnTaskDrawer"
+        class="px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition flex items-center gap-1.5">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span>探索任務</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主工作區域 -->
+  <div class="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+
+    <!-- 左側（桌面版）/ 底部（手機版）：六色扣條工具箱 -->
+    <aside class="order-2 md:order-1 w-full md:w-40 lg:w-44 wood-panel border-t md:border-t-0 md:border-r flex flex-col z-10 shrink-0 shadow-inner">
+      <div class="px-2.5 py-1.5 border-b border-[#e6dccf] flex items-center justify-between">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-amber-600"></span>
+          <h2 class="font-bold text-[11px] sm:text-xs text-stone-700">六色扣條工具箱</h2>
+        </div>
+        <span class="text-[10px] text-stone-500 md:hidden">點擊或拖曳至畫布</span>
+      </div>
+
+      <!-- 扣條列表（桌面垂直排列，手機水平捲動） -->
+      <div id="stickPalette" class="flex-1 overflow-x-auto md:overflow-y-auto p-2 flex md:flex-col gap-1.5 items-center md:items-stretch">
+        <!-- 由 JS 動態生成六種標準扣條卡片 -->
+      </div>
+    </aside>
+
+    <!-- 中央互動工作畫布 -->
+    <main class="order-1 md:order-2 flex-1 relative flex flex-col overflow-hidden">
+      <!-- 頂部狀態與幾何辨識提示列 -->
+      <div class="absolute top-2 left-2 right-2 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
+        <!-- 幾何圖形自動辨識徽章 -->
+        <div id="shapeRecognitionBar" class="pointer-events-auto bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-md rounded-xl px-2.5 py-1.5 flex items-center gap-2 transition-all">
+          <div id="shapeIcon" class="w-6 h-6 rounded-md bg-slate-100 text-slate-600 flex items-center justify-center font-bold text-xs">
+            ✦
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="shapeName" class="font-bold text-[11px] sm:text-xs text-slate-800">自由探索模式</span>
+              <span id="shapeBadge" class="hidden px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-700">已閉合圖形</span>
+            </div>
+            <p id="shapeDetail" class="text-[10px] text-slate-500">從工具箱拖出扣條，將兩端圓孔靠近即可扣接！</p>
+          </div>
+        </div>
+
+        <!-- 畫布快捷操作按鈕群 -->
+        <div class="pointer-events-auto flex items-center gap-1.5 bg-white/95 backdrop-blur-md border border-slate-200 shadow-md rounded-xl p-1">
+          <button id="btnDuplicate" onclick="duplicateSelected()" disabled
+            class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none transition flex items-center gap-1" title="複製選取的扣條">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span class="hidden sm:inline">複製</span>
+          </button>
+
+          <button id="btnDetachSelected" onclick="detachSelectedJoint()" disabled
+            class="px-2 py-1 rounded-lg text-[11px] font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-40 disabled:pointer-events-none transition flex items-center gap-1" title="拆開選取關節或扣條兩端">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18.84 12.25l1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71"/><path d="M5.17 11.75l-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71"/><line x1="8" y1="2" x2="8" y2="5"/><line x1="2" y1="8" x2="5" y2="8"/><line x1="16" y1="19" x2="16" y2="22"/><line x1="19" y1="16" x2="22" y2="16"/></svg>
+            <span>拆開扣點</span>
+          </button>
+
+          <button id="btnDeleteSelected" onclick="deleteSelected()" disabled
+            class="px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-40 disabled:pointer-events-none transition flex items-center gap-1" title="刪除選取的扣條 (Delete)">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            <span class="hidden sm:inline">刪除</span>
+          </button>
+
+          <div class="w-px h-5 bg-slate-200 mx-0.5"></div>
+
+          <button onclick="requestClearCanvas()"
+            class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-100 transition flex items-center gap-1" title="清空整個畫布">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>清空</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 任務挑戰橫幅（當選擇某個教學挑戰時顯示） -->
+      <div id="activeChallengeBanner" class="hidden absolute bottom-3 left-3 right-3 md:left-4 md:right-4 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 shadow-lg rounded-2xl p-3 sm:px-4 z-10 flex items-center justify-between gap-3">
+        <div class="flex items-start sm:items-center gap-3">
+          <div class="w-8 h-8 rounded-xl bg-amber-500 text-white font-bold flex items-center justify-center shrink-0 shadow-sm">
+            問
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="challengeTitle" class="font-bold text-xs sm:text-sm text-amber-950">挑戰題目</span>
+              <span id="challengeStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 text-amber-900">進行中</span>
+            </div>
+            <p id="challengeDesc" class="text-xs text-amber-800 mt-0.5">任務說明文字</p>
+          </div>
+        </div>
+        <button onclick="closeChallengeBanner()" class="p-1.5 rounded-lg text-amber-700 hover:bg-amber-200/60 transition shrink-0" title="關閉提示">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- 主 Canvas 元素 -->
+      <div id="canvasContainer" class="flex-1 w-full h-full canvas-grid-bg relative overflow-hidden">
+        <!-- 空白畫布淡淡引導提示 -->
+        <div id="emptyCanvasHint" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-slate-400/80 select-none transition-opacity duration-300">
+          <div class="w-12 h-12 rounded-2xl border-2 border-dashed border-slate-300/80 flex items-center justify-center mb-2.5">
+            <svg class="w-6 h-6 text-slate-400/80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+          </div>
+          <p class="text-sm sm:text-base font-medium tracking-wide">點擊或拖曳左側扣條至畫布開始拼排</p>
+        </div>
+        <canvas id="geoCanvas" class="block w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+      </div>
+
+      <!-- 浮動 Toast 訊息提示框（取代 alert） -->
+      <div id="toastMessage" class="pointer-events-none fixed bottom-24 md:bottom-8 left-1/2 -translate-x-1/2 bg-slate-800/95 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-full shadow-xl opacity-0 transition-opacity duration-300 z-50 flex items-center gap-2">
+        <span id="toastIcon">✨</span>
+        <span id="toastText">提示訊息</span>
+      </div>
+
+      <!-- 自訂確認對話框（取代 confirm） -->
+      <div id="confirmModal" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full p-5 space-y-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </div>
+            <div>
+              <h3 class="font-bold text-base text-slate-800">確定要清空工作區嗎？</h3>
+              <p class="text-xs text-slate-500 mt-0.5">畫布上所有的扣條與扣接圖形將會被移除。</p>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-1">
+            <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">取消</button>
+            <button onclick="confirmClearCanvas()" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 transition">確定清空</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 右側滑出式「教學探索任務與範本抽屜」 -->
+    <aside id="taskDrawer" class="hidden fixed inset-y-0 right-0 w-80 sm:w-96 bg-white border-l border-slate-200 shadow-2xl z-30 flex flex-col">
+      <div class="h-14 px-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+          <h2 id="drawerTitle" class="font-bold text-sm sm:text-base text-slate-800">教學探索任務</h2>
+        </div>
+        <button onclick="toggleTaskDrawer()" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 transition">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 space-y-5">
+        <!-- 區塊一：互動探索挑戰題 -->
+        <div id="drawerSectionTasks">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-amber-600 mb-2.5 flex items-center gap-1.5">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>動手做探索挑戰</span>
+          </h3>
+          <div class="space-y-2.5">
+            <button onclick="loadChallenge('triangleInequalityFail')" class="w-full text-left p-3 rounded-xl border border-amber-200 bg-amber-50/60 hover:bg-amber-100/70 transition group">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-xs sm:text-sm text-slate-800 group-hover:text-amber-800">挑戰 1：三角形三邊關係（能圍成嗎？）</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-900">載入</span>
+              </div>
+              <p class="text-xs text-slate-600 mt-1">試試看用 <b>橘(5) + 紫(6)</b> 與最長的 <b>紅(12)</b> 能不能扣成一個三角形？為什麼？</p>
+            </button>
+
+            <button onclick="loadChallenge('quadInstability')" class="w-full text-left p-3 rounded-xl border border-blue-200 bg-blue-50/60 hover:bg-blue-100/70 transition group">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-xs sm:text-sm text-slate-800 group-hover:text-blue-800">挑戰 2：四邊形的不穩定性</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-200 text-blue-900">載入</span>
+              </div>
+              <p class="text-xs text-slate-600 mt-1">左右拖曳平行四邊形的頂點！觀察四條邊長不變時，內角與形狀（長方形 ↔ 平行四邊形）如何變化。</p>
+            </button>
+
+            <button onclick="loadChallenge('triangleStability')" class="w-full text-left p-3 rounded-xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100/70 transition group">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-xs sm:text-sm text-slate-800 group-hover:text-emerald-800">挑戰 3：三角形的穩定性與內角和</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-200 text-emerald-900">載入</span>
+              </div>
+              <p class="text-xs text-slate-600 mt-1">試著拉動三角形的任一頂點，看看角度會不會改變？並計算三個內角總和是否為 180°。</p>
+            </button>
+          </div>
+        </div>
+
+        <!-- 區塊二：一鍵載入經典幾何範本 -->
+        <div id="drawerSectionPresets" class="hidden">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-600 mb-2.5 flex items-center gap-1.5">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            <span>經典幾何圖形範本</span>
+          </h3>
+          <div class="grid grid-cols-1 gap-2">
+            <button onclick="loadPreset('equilateral')" class="p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 text-left transition flex items-center justify-between">
+              <div>
+                <div class="font-bold text-xs sm:text-sm text-slate-800">正三角形（等邊三角形）</div>
+                <div class="text-[11px] text-slate-500">三根黃色扣條 (8 - 8 - 8)，三個角皆為 60°</div>
+              </div>
+              <span class="text-xs font-bold text-indigo-600">載入 →</span>
+            </button>
+
+            <button onclick="loadPreset('rightTriangle')" class="p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 text-left transition flex items-center justify-between">
+              <div>
+                <div class="font-bold text-xs sm:text-sm text-slate-800">直角三角形（畢氏定理 6-8-10）</div>
+                <div class="text-[11px] text-slate-500">紫(6) + 黃(8) + 藍(10)，呈現標準 90° 直角</div>
+              </div>
+              <span class="text-xs font-bold text-indigo-600">載入 →</span>
+            </button>
+
+            <button onclick="loadPreset('isosceles')" class="p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 text-left transition flex items-center justify-between">
+              <div>
+                <div class="font-bold text-xs sm:text-sm text-slate-800">等腰三角形</div>
+                <div class="text-[11px] text-slate-500">兩根藍色(10)為腰 + 一根紫色(6)為底，兩底角相等</div>
+              </div>
+              <span class="text-xs font-bold text-indigo-600">載入 →</span>
+            </button>
+
+            <button onclick="loadPreset('rhombus')" class="p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 text-left transition flex items-center justify-between">
+              <div>
+                <div class="font-bold text-xs sm:text-sm text-slate-800">菱形（四邊等長）</div>
+                <div class="text-[11px] text-slate-500">四根綠色扣條 (7 - 7 - 7 - 7)，可推拉成正方形</div>
+              </div>
+              <span class="text-xs font-bold text-indigo-600">載入 →</span>
+            </button>
+
+            <button onclick="loadPreset('trapezoid')" class="p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 text-left transition flex items-center justify-between">
+              <div>
+                <div class="font-bold text-xs sm:text-sm text-slate-800">等腰梯形</div>
+                <div class="text-[11px] text-slate-500">上底紫(6)、下底紅(12)、兩腰綠(7)</div>
+              </div>
+              <span class="text-xs font-bold text-indigo-600">載入 →</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 數學扣條 (GeoStix) 核心資料規格與狀態設定
+     * ============================================================================
+     * 參考實體六色塑膠扣條規格：
+     * 紅色(最長)、藍色(次長)、黃色(中長)、綠色(中等)、紫色(短)、橘色(最短)
+     * 支援「教學整數單位 (12, 10, 8, 7, 6, 5)」與「實測公分數 (14.14, 12.24, 10.0, 8.66, 7.07, 5.0 cm)」切換
+     */
+    const PIXELS_PER_UNIT = 19; // 基礎比例尺：1 教學單位 = 19px（已縮小）
+
+    const STICK_SPECS = [
+      {
+        id: 'red',
+        name: '紅色扣條',
+        shortLabel: '紅',
+        eduUnits: 12,
+        realCm: 14.14,
+        color: '#e11d48',       // 主色 (Rose-600)
+        lightColor: '#fb7185',  // 高光邊緣
+        darkColor: '#9f1239',   // 凹槽與陰影
+        textColor: '#ffffff'
+      },
+      {
+        id: 'blue',
+        name: '藍色扣條',
+        shortLabel: '藍',
+        eduUnits: 10,
+        realCm: 12.24,
+        color: '#2563eb',       // 主色 (Blue-600)
+        lightColor: '#60a5fa',
+        darkColor: '#1e3a8a',
+        textColor: '#ffffff'
+      },
+      {
+        id: 'yellow',
+        name: '黃色扣條',
+        shortLabel: '黃',
+        eduUnits: 8,
+        realCm: 10.00,
+        color: '#eab308',       // 主色 (Yellow-500)
+        lightColor: '#fde047',
+        darkColor: '#a16207',
+        textColor: '#422006'
+      },
+      {
+        id: 'green',
+        name: '綠色扣條',
+        shortLabel: '綠',
+        eduUnits: 7,
+        realCm: 8.66,
+        color: '#16a34a',       // 主色 (Green-600)
+        lightColor: '#4ade80',
+        darkColor: '#14532d',
+        textColor: '#ffffff'
+      },
+      {
+        id: 'purple',
+        name: '紫色扣條',
+        shortLabel: '紫',
+        eduUnits: 6,
+        realCm: 7.07,
+        color: '#7c3aed',       // 主色 (Violet-600)
+        lightColor: '#a78bfa',
+        darkColor: '#4c1d95',
+        textColor: '#ffffff'
+      },
+      {
+        id: 'orange',
+        name: '橘色扣條',
+        shortLabel: '橘',
+        eduUnits: 5,
+        realCm: 5.00,
+        color: '#f97316',       // 主色 (Orange-500)
+        lightColor: '#fdba74',
+        darkColor: '#9a3412',
+        textColor: '#ffffff'
+      }
+    ];
+
+    // 全域狀態管理
+    const state = {
+      sticks: [],               // 畫布上所有扣條物件
+      unitMode: 'edu',          // 'edu' (教學整數單位) | 'real' (實測公分)
+      showLengths: true,        // 是否顯示扣條長度數值
+      showAngles: true,         // 是否顯示扣接處角度 (°)
+      angleSnap: false,         // 是否開啟 15° 角度吸附
+      angleLock: false,         // 是否鎖定已扣接圖形的角度（整體當作剛體）
+      showGrid: true,           // 是否顯示點陣方格背景
+      selectedStickId: null,    // 目前選取的扣條 ID
+      selectedNodeKey: null,    // 目前選取的端點 ('stickId:0' 或 'stickId:1')
+      dragContext: null,        // 拖曳互動狀態
+      snapCandidate: null,      // 磁吸預覽目標 { x, y, targetNodes }
+      hoverTarget: null         // 滑鼠懸停目標
+    };
+
+    // Canvas 與 DOM 參照
+    const canvas = document.getElementById('geoCanvas');
+    const ctx = canvas.getContext('2d');
+    const canvasContainer = document.getElementById('canvasContainer');
+    let dpr = window.devicePixelRatio || 1;
+    let canvasWidth = 800;
+    let canvasHeight = 600;
+
+    // 物理與互動常數
+    const STICK_THICKNESS = 15;     // 扣條寬度 (px)
+    const JOINT_SNAP_DIST = 20;     // 端點磁吸距離閾值 (px)
+    const HIT_NODE_RADIUS = 18;     // 端點點擊感應半徑 (px)
+    const HIT_BODY_DIST = 14;       // 扣條本體點擊感應距離 (px)
+
+    /**
+     * ============================================================================
+     * 初始化與介面建立
+     * ============================================================================
+     */
+    function init() {
+      renderPalette();
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+      setupCanvasEvents();
+      setupKeyboardEvents();
+
+      // 初始保持空白畫布，僅更新工具列與狀態顯示
+      updateToolbarButtons();
+      analyzeGeometry();
+      requestAnimationFrame(renderLoop);
+    }
+
+    function resizeCanvas() {
+      const rect = canvasContainer.getBoundingClientRect();
+      canvasWidth = rect.width;
+      canvasHeight = rect.height;
+      dpr = window.devicePixelRatio || 1;
+      canvas.width = canvasWidth * dpr;
+      canvas.height = canvasHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function getStickPixelLength(spec) {
+      const val = state.unitMode === 'edu' ? spec.eduUnits : spec.realCm;
+      return val * PIXELS_PER_UNIT;
+    }
+
+    function getStickDisplayValue(spec) {
+      return state.unitMode === 'edu' ? `${spec.eduUnits}` : `${spec.realCm.toFixed(2)} cm`;
+    }
+
+    // 渲染左側（桌面版）/ 底部（手機版）六色扣條工具箱
+    function renderPalette() {
+      const paletteEl = document.getElementById('stickPalette');
+      paletteEl.innerHTML = '';
+
+      STICK_SPECS.forEach((spec) => {
+        const card = document.createElement('div');
+        card.className = 'shrink-0 md:shrink bg-white/90 hover:bg-white border border-stone-200/90 hover:border-amber-400 rounded-lg p-1.5 shadow-xs hover:shadow-md transition cursor-pointer flex flex-col gap-0.5 group min-w-[110px] md:min-w-0';
+
+        // 計算工具箱內等比例視覺寬度（最長 12 單位 = 100%）
+        const widthPercent = Math.round((spec.eduUnits / 12) * 100);
+        const displayLen = state.unitMode === 'edu' ? `${spec.eduUnits} 單位` : `${spec.realCm.toFixed(2)} cm`;
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between text-[11px] gap-1">
+            <span class="font-bold text-stone-700 group-hover:text-stone-900">${spec.name}</span>
+            <span class="font-semibold text-stone-500 bg-stone-100 px-1 py-0.5 rounded text-[10px] whitespace-nowrap">${displayLen}</span>
+          </div>
+          <div class="h-4 flex items-center">
+            <div class="h-3 rounded-full relative flex items-center justify-between px-1.5 shadow-xs transition-transform group-hover:scale-[1.02]"
+                 style="width: ${widthPercent}%; background: linear-gradient(180deg, ${spec.lightColor} 0%, ${spec.color} 45%, ${spec.darkColor} 100%); border: 1px solid ${spec.darkColor};">
+              <span class="w-1.5 h-1.5 rounded-full bg-white border border-black/30 shrink-0"></span>
+              <span class="h-0.5 flex-1 mx-1 rounded-full bg-black/20"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-white border border-black/30 shrink-0"></span>
+            </div>
+          </div>
+        `;
+
+        // 點擊新增至畫布中央（微幅錯開避免完全重疊）
+        card.addEventListener('click', () => {
+          spawnStickInCenter(spec.id);
+        });
+
+        paletteEl.appendChild(card);
+      });
+    }
+
+    let spawnCounter = 0;
+    function spawnStickInCenter(specId) {
+      const spec = STICK_SPECS.find(s => s.id === specId);
+      if (!spec) return;
+      const len = getStickPixelLength(spec);
+      const offset = (spawnCounter % 6) * 16 - 40;
+      spawnCounter++;
+
+      const cx = canvasWidth * 0.5 + offset;
+      const cy = canvasHeight * 0.5 + offset;
+      const newStick = createStick(specId, cx - len / 2, cy, cx + len / 2, cy);
+
+      state.selectedStickId = newStick.id;
+      state.selectedNodeKey = null;
+      updateToolbarButtons();
+      analyzeGeometry();
+      showToast(`已新增「${spec.name}」`, '➕');
+    }
+
+    /**
+     * ============================================================================
+     * 扣條資料結構與關節拓撲圖操作
+     * ============================================================================
+     */
+    let nextStickUid = 1;
+    function createStick(specId, x0, y0, x1, y1) {
+      const spec = STICK_SPECS.find(s => s.id === specId);
+      const stick = {
+        id: `st_${nextStickUid++}`,
+        specId: spec.id,
+        spec: spec,
+        p0: { x: x0, y: y0 },
+        p1: { x: x1, y: y1 },
+        conn0: [], // 連接至此端點 0 的其他扣條端點 [{ stickId, endIdx }]
+        conn1: []  // 連接至此端點 1 的其他扣條端點 [{ stickId, endIdx }]
+      };
+      state.sticks.push(stick);
+      return stick;
+    }
+
+    // 取得同一關節點上所有互相扣接的端點群集 (BFS)
+    function getJointCluster(startStickId, startEndIdx) {
+      const cluster = [];
+      const visited = new Set();
+      const queue = [{ stickId: startStickId, endIdx: startEndIdx }];
+      visited.add(`${startStickId}:${startEndIdx}`);
+
+      while (queue.length > 0) {
+        const curr = queue.shift();
+        cluster.push(curr);
+        const st = state.sticks.find(s => s.id === curr.stickId);
+        if (!st) continue;
+        const conns = curr.endIdx === 0 ? st.conn0 : st.conn1;
+        for (const next of conns) {
+          const key = `${next.stickId}:${next.endIdx}`;
+          if (!visited.has(key)) {
+            visited.add(key);
+            queue.push(next);
+          }
+        }
+      }
+      return cluster;
+    }
+
+    // 取得與指定扣條相連的整個連通分量（所有扣接在一起的扣條）
+    function getConnectedComponent(startStickId) {
+      const comp = [];
+      const visitedSticks = new Set();
+      const queue = [startStickId];
+      visitedSticks.add(startStickId);
+
+      while (queue.length > 0) {
+        const sid = queue.shift();
+        const st = state.sticks.find(s => s.id === sid);
+        if (!st) continue;
+        comp.push(st);
+        const allConns = [...st.conn0, ...st.conn1];
+        for (const c of allConns) {
+          if (!visitedSticks.has(c.stickId)) {
+            visitedSticks.add(c.stickId);
+            queue.push(c.stickId);
+          }
+        }
+      }
+      return comp;
+    }
+
+    // 將兩個端點所屬的關節群集合併扣接
+    function connectNodes(stickIdA, endIdxA, stickIdB, endIdxB) {
+      if (stickIdA === stickIdB) return;
+      const clusterA = getJointCluster(stickIdA, endIdxA);
+      const clusterB = getJointCluster(stickIdB, endIdxB);
+
+      // 避免同一根扣條的兩端扣在一起
+      const stickIdsInA = new Set(clusterA.map(n => n.stickId));
+      for (const nodeB of clusterB) {
+        if (stickIdsInA.has(nodeB.stickId)) return;
+      }
+
+      const targetSt = state.sticks.find(s => s.id === stickIdB);
+      const targetPt = endIdxB === 0 ? targetSt.p0 : targetSt.p1;
+
+      for (const nA of clusterA) {
+        const sA = state.sticks.find(s => s.id === nA.stickId);
+        if (!sA) continue;
+        const ptA = nA.endIdx === 0 ? sA.p0 : sA.p1;
+        ptA.x = targetPt.x;
+        ptA.y = targetPt.y;
+
+        for (const nB of clusterB) {
+          const sB = state.sticks.find(s => s.id === nB.stickId);
+          if (!sB) continue;
+          const listA = nA.endIdx === 0 ? sA.conn0 : sA.conn1;
+          const listB = nB.endIdx === 0 ? sB.conn0 : sB.conn1;
+          if (!listA.some(c => c.stickId === nB.stickId && c.endIdx === nB.endIdx)) {
+            listA.push({ stickId: nB.stickId, endIdx: nB.endIdx });
+          }
+          if (!listB.some(c => c.stickId === nA.stickId && c.endIdx === nA.endIdx)) {
+            listB.push({ stickId: nA.stickId, endIdx: nA.endIdx });
+          }
+        }
+      }
+    }
+
+    // 拆開指定關節點的所有扣接
+    function detachJoint(stickId, endIdx) {
+      const cluster = getJointCluster(stickId, endIdx);
+      if (cluster.length <= 1) return;
+      if (state.angleLock) {
+        showToast('角度已鎖定，請先解除「鎖定角度」再拆開扣點', '🔒');
+        return;
+      }
+
+      cluster.forEach((node, idx) => {
+        const st = state.sticks.find(s => s.id === node.stickId);
+        if (!st) return;
+        if (node.endIdx === 0) st.conn0 = [];
+        else st.conn1 = [];
+
+        // 稍微彈開一點視覺距離，讓使用者清楚看到已分開
+        const angle = (idx / cluster.length) * Math.PI * 2;
+        const pt = node.endIdx === 0 ? st.p0 : st.p1;
+        pt.x += Math.cos(angle) * 10;
+        pt.y += Math.sin(angle) * 10;
+      });
+
+      solveConstraints(null, 25);
+      analyzeGeometry();
+      showToast('已拆開該處扣接關節', '🔓');
+    }
+
+    /**
+     * ============================================================================
+     * 基於位置動力學 (PBD) 與逆向運動學 (IK) 的連桿物理約束求解器
+     * ============================================================================
+     */
+    function solveConstraints(pinnedNodes = null, iterations = 35) {
+      const pinnedSet = new Set();
+      if (pinnedNodes) {
+        pinnedNodes.forEach(n => pinnedSet.add(`${n.stickId}:${n.endIdx}`));
+      }
+
+      for (let iter = 0; iter < iterations; iter++) {
+        // 1. 保持每根扣條固定長度
+        for (const st of state.sticks) {
+          const targetLen = getStickPixelLength(st.spec);
+          const dx = st.p1.x - st.p0.x;
+          const dy = st.p1.y - st.p0.y;
+          const currLen = Math.hypot(dx, dy) || 0.0001;
+          const diff = (currLen - targetLen) / currLen;
+
+          const pin0 = pinnedSet.has(`${st.id}:0`);
+          const pin1 = pinnedSet.has(`${st.id}:1`);
+
+          if (pin0 && pin1) continue;
+          if (pin0) {
+            st.p1.x -= dx * diff;
+            st.p1.y -= dy * diff;
+          } else if (pin1) {
+            st.p0.x += dx * diff;
+            st.p0.y += dy * diff;
+          } else {
+            st.p0.x += dx * diff * 0.5;
+            st.p0.y += dy * diff * 0.5;
+            st.p1.x -= dx * diff * 0.5;
+            st.p1.y -= dy * diff * 0.5;
+          }
+        }
+
+        // 2. 保持已扣接的關節點座標完全重合
+        const visited = new Set();
+        for (const st of state.sticks) {
+          for (let endIdx = 0; endIdx <= 1; endIdx++) {
+            const key = `${st.id}:${endIdx}`;
+            if (visited.has(key)) continue;
+            const cluster = getJointCluster(st.id, endIdx);
+            cluster.forEach(n => visited.add(`${n.stickId}:${n.endIdx}`));
+
+            if (cluster.length > 1) {
+              let sumX = 0, sumY = 0;
+              let pinnedPt = null;
+
+              for (const n of cluster) {
+                const s = state.sticks.find(item => item.id === n.stickId);
+                const pt = n.endIdx === 0 ? s.p0 : s.p1;
+                sumX += pt.x;
+                sumY += pt.y;
+                if (pinnedSet.has(`${n.stickId}:${n.endIdx}`)) {
+                  pinnedPt = { x: pt.x, y: pt.y };
+                }
+              }
+
+              const targetX = pinnedPt ? pinnedPt.x : sumX / cluster.length;
+              const targetY = pinnedPt ? pinnedPt.y : sumY / cluster.length;
+
+              for (const n of cluster) {
+                const s = state.sticks.find(item => item.id === n.stickId);
+                const pt = n.endIdx === 0 ? s.p0 : s.p1;
+                pt.x = targetX;
+                pt.y = targetY;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 滑鼠與觸控互動事件處理（點選、拖曳端點旋轉/變形、平移整組、雙擊拆開）
+     * ============================================================================
+     */
+    function getPointerPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top
+      };
+    }
+
+    function distToSegment(px, py, x1, y1, x2, y2) {
+      const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+      if (l2 === 0) return Math.hypot(px - x1, py - y1);
+      let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
+    }
+
+    // 偵測指標命中的端點或扣條本體（由上層往底層搜尋）
+    function hitTest(pos) {
+      // 1. 優先檢測端點圓孔 / 關節按鈕
+      for (let i = state.sticks.length - 1; i >= 0; i--) {
+        const st = state.sticks[i];
+        if (Math.hypot(pos.x - st.p0.x, pos.y - st.p0.y) <= HIT_NODE_RADIUS) {
+          return { type: 'node', stickId: st.id, endIdx: 0 };
+        }
+        if (Math.hypot(pos.x - st.p1.x, pos.y - st.p1.y) <= HIT_NODE_RADIUS) {
+          return { type: 'node', stickId: st.id, endIdx: 1 };
+        }
+      }
+
+      // 2. 其次檢測扣條本體
+      for (let i = state.sticks.length - 1; i >= 0; i--) {
+        const st = state.sticks[i];
+        const dist = distToSegment(pos.x, pos.y, st.p0.x, st.p0.y, st.p1.x, st.p1.y);
+        if (dist <= HIT_BODY_DIST) {
+          return { type: 'body', stickId: st.id };
+        }
+      }
+
+      return null;
+    }
+
+    function setupCanvasEvents() {
+      const onPointerDown = (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        const pos = getPointerPos(e);
+        const hit = hitTest(pos);
+
+        if (!hit) {
+          state.selectedStickId = null;
+          state.selectedNodeKey = null;
+          updateToolbarButtons();
+          analyzeGeometry();
+          return;
+        }
+
+        // 將點擊的扣條移至渲染最上層
+        const idx = state.sticks.findIndex(s => s.id === hit.stickId);
+        if (idx !== -1) {
+          const [picked] = state.sticks.splice(idx, 1);
+          state.sticks.push(picked);
+        }
+
+        state.selectedStickId = hit.stickId;
+
+        if (hit.type === 'node') {
+          state.selectedNodeKey = `${hit.stickId}:${hit.endIdx}`;
+          const cluster = getJointCluster(hit.stickId, hit.endIdx);
+          const comp = getConnectedComponent(hit.stickId);
+
+          // 找出同一連通分量中的其他關節點，作為單根旋轉時的自然支點
+          let pivotCluster = null;
+          if (comp.length === 1) {
+            const st = comp[0];
+            const otherEnd = hit.endIdx === 0 ? 1 : 0;
+            pivotCluster = [{ stickId: st.id, endIdx: otherEnd }];
+          }
+
+          // 鎖定角度時：多根扣條組成的圖形當作剛體，拖曳端點＝繞圖形中心旋轉
+          let rigidInfo = null;
+          if (state.angleLock && comp.length > 1) {
+            let sx = 0, sy = 0;
+            comp.forEach(s => { sx += s.p0.x + s.p1.x; sy += s.p0.y + s.p1.y; });
+            const cx = sx / (comp.length * 2);
+            const cy = sy / (comp.length * 2);
+            rigidInfo = {
+              cx, cy,
+              startAng: Math.atan2(pos.y - cy, pos.x - cx),
+              orig: comp.map(s => ({ s, p0: { x: s.p0.x, y: s.p0.y }, p1: { x: s.p1.x, y: s.p1.y } }))
+            };
+          }
+
+          state.dragContext = {
+            mode: 'node',
+            rigid: rigidInfo,
+            stickId: hit.stickId,
+            endIdx: hit.endIdx,
+            cluster: cluster,
+            pivotCluster: pivotCluster,
+            compStickIds: new Set(comp.map(s => s.id))
+          };
+        } else if (hit.type === 'body') {
+          state.selectedNodeKey = null;
+          const comp = getConnectedComponent(hit.stickId);
+          state.dragContext = {
+            mode: 'body',
+            stickId: hit.stickId,
+            lastPos: pos,
+            comp: comp,
+            compStickIds: new Set(comp.map(s => s.id))
+          };
+        }
+
+        updateToolbarButtons();
+        analyzeGeometry();
+      };
+
+      const onPointerMove = (e) => {
+        if (!state.dragContext) return;
+        if (e.cancelable) e.preventDefault();
+        const pos = getPointerPos(e);
+        const dc = state.dragContext;
+
+        if (dc.mode === 'node' && dc.rigid) {
+          // 角度已鎖定：整組圖形繞中心剛性旋轉，內角與邊長完全不變
+          const r = dc.rigid;
+          let delta = Math.atan2(pos.y - r.cy, pos.x - r.cx) - r.startAng;
+          if (state.angleSnap) {
+            const step = (15 * Math.PI) / 180;
+            delta = Math.round(delta / step) * step;
+          }
+          const cosD = Math.cos(delta);
+          const sinD = Math.sin(delta);
+          const rot = (p) => ({
+            x: r.cx + (p.x - r.cx) * cosD - (p.y - r.cy) * sinD,
+            y: r.cy + (p.x - r.cx) * sinD + (p.y - r.cy) * cosD
+          });
+          for (const o of r.orig) {
+            const a = rot(o.p0);
+            const b = rot(o.p1);
+            o.s.p0.x = a.x; o.s.p0.y = a.y;
+            o.s.p1.x = b.x; o.s.p1.y = b.y;
+          }
+          state.snapCandidate = findBodySnapTarget(r.orig.map(o => o.s), dc.compStickIds);
+
+        } else if (dc.mode === 'node') {
+          let targetX = pos.x;
+          let targetY = pos.y;
+
+          // 若開啟 15° 角度吸附且為單根扣條旋轉
+          if (state.angleSnap && dc.pivotCluster && dc.pivotCluster.length === 1) {
+            const pivotNode = dc.pivotCluster[0];
+            const st = state.sticks.find(s => s.id === pivotNode.stickId);
+            if (st) {
+              const pivotPt = pivotNode.endIdx === 0 ? st.p0 : st.p1;
+              const rawAng = Math.atan2(targetY - pivotPt.y, targetX - pivotPt.x);
+              const snapStep = (15 * Math.PI) / 180;
+              const snappedAng = Math.round(rawAng / snapStep) * snapStep;
+              const len = getStickPixelLength(st.spec);
+              targetX = pivotPt.x + Math.cos(snappedAng) * len;
+              targetY = pivotPt.y + Math.sin(snappedAng) * len;
+            }
+          }
+
+          // 更新拖曳關節群集座標
+          for (const n of dc.cluster) {
+            const st = state.sticks.find(s => s.id === n.stickId);
+            if (!st) continue;
+            const pt = n.endIdx === 0 ? st.p0 : st.p1;
+            pt.x = targetX;
+            pt.y = targetY;
+          }
+
+          const pinned = [...dc.cluster];
+          if (dc.pivotCluster) pinned.push(...dc.pivotCluster);
+          solveConstraints(pinned, 35);
+
+          // 搜尋附近可磁吸的外部端點
+          const draggedSt = state.sticks.find(s => s.id === dc.stickId);
+          const currPt = dc.endIdx === 0 ? draggedSt.p0 : draggedSt.p1;
+          state.snapCandidate = findNearestSnapTarget(currPt.x, currPt.y, dc.cluster);
+
+        } else if (dc.mode === 'body') {
+          const dx = pos.x - dc.lastPos.x;
+          const dy = pos.y - dc.lastPos.y;
+          dc.lastPos = pos;
+
+          for (const st of dc.comp) {
+            st.p0.x += dx;
+            st.p0.y += dy;
+            st.p1.x += dx;
+            st.p1.y += dy;
+          }
+
+          // 平移整組時也檢查開放端點是否靠近其他扣條端點
+          state.snapCandidate = findBodySnapTarget(dc.comp, dc.compStickIds);
+        }
+
+        analyzeGeometry();
+      };
+
+      const onPointerUp = () => {
+        if (!state.dragContext) return;
+        const dc = state.dragContext;
+
+        // 若放開時有磁吸目標，執行自動扣接！
+        if (state.snapCandidate) {
+          const { sourceNode, targetNode } = state.snapCandidate;
+          connectNodes(sourceNode.stickId, sourceNode.endIdx, targetNode.stickId, targetNode.endIdx);
+          solveConstraints(null, 40);
+          showToast('已自動扣接成活動關節！雙擊關節可拆開', '🔗');
+        }
+
+        state.dragContext = null;
+        state.snapCandidate = null;
+        updateToolbarButtons();
+        analyzeGeometry();
+      };
+
+      // 雙擊關節快速拆開扣接
+      const onDoubleClick = (e) => {
+        const pos = getPointerPos(e);
+        const hit = hitTest(pos);
+        if (hit && hit.type === 'node') {
+          const cluster = getJointCluster(hit.stickId, hit.endIdx);
+          if (cluster.length > 1) {
+            detachJoint(hit.stickId, hit.endIdx);
+            updateToolbarButtons();
+          }
+        }
+      };
+
+      canvas.addEventListener('mousedown', onPointerDown);
+      window.addEventListener('mousemove', onPointerMove);
+      window.addEventListener('mouseup', onPointerUp);
+      canvas.addEventListener('dblclick', onDoubleClick);
+
+      canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+      window.addEventListener('touchmove', onPointerMove, { passive: false });
+      window.addEventListener('touchend', onPointerUp);
+    }
+
+    // 尋找端點拖曳時的最近磁吸目標
+    function findNearestSnapTarget(x, y, draggingCluster) {
+      const excludedSticks = new Set(draggingCluster.map(n => n.stickId));
+      const sourceNode = draggingCluster[0];
+      let bestDist = JOINT_SNAP_DIST;
+      let bestTarget = null;
+
+      for (const st of state.sticks) {
+        if (excludedSticks.has(st.id)) continue;
+        for (let endIdx = 0; endIdx <= 1; endIdx++) {
+          const pt = endIdx === 0 ? st.p0 : st.p1;
+          const dist = Math.hypot(x - pt.x, y - pt.y);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestTarget = {
+              x: pt.x,
+              y: pt.y,
+              sourceNode,
+              targetNode: { stickId: st.id, endIdx }
+            };
+          }
+        }
+      }
+      return bestTarget;
+    }
+
+    // 尋找平移整組扣條時的最近磁吸目標
+    function findBodySnapTarget(compSticks, compStickIds) {
+      let bestDist = JOINT_SNAP_DIST * 0.85;
+      let bestTarget = null;
+
+      for (const srcSt of compSticks) {
+        for (let srcEnd = 0; srcEnd <= 1; srcEnd++) {
+          const srcPt = srcEnd === 0 ? srcSt.p0 : srcSt.p1;
+          for (const dstSt of state.sticks) {
+            if (compStickIds.has(dstSt.id)) continue;
+            for (let dstEnd = 0; dstEnd <= 1; dstEnd++) {
+              const dstPt = dstEnd === 0 ? dstSt.p0 : dstSt.p1;
+              const dist = Math.hypot(srcPt.x - dstPt.x, srcPt.y - dstPt.y);
+              if (dist < bestDist) {
+                bestDist = dist;
+                bestTarget = {
+                  x: dstPt.x,
+                  y: dstPt.y,
+                  sourceNode: { stickId: srcSt.id, endIdx: srcEnd },
+                  targetNode: { stickId: dstSt.id, endIdx: dstEnd }
+                };
+              }
+            }
+          }
+        }
+      }
+      return bestTarget;
+    }
+
+    function setupKeyboardEvents() {
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          if (state.selectedStickId) {
+            deleteSelected();
+          }
+        }
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 幾何圖形自動辨識與數學性質分析
+     * ============================================================================
+     */
+    function analyzeGeometry() {
+      const shapeNameEl = document.getElementById('shapeName');
+      const shapeDetailEl = document.getElementById('shapeDetail');
+      const shapeBadgeEl = document.getElementById('shapeBadge');
+      const shapeIconEl = document.getElementById('shapeIcon');
+      const emptyHintEl = document.getElementById('emptyCanvasHint');
+
+      if (emptyHintEl) {
+        if (state.sticks.length === 0) {
+          emptyHintEl.classList.remove('opacity-0');
+        } else {
+          emptyHintEl.classList.add('opacity-0');
+        }
+      }
+
+      if (state.sticks.length === 0) {
+        shapeNameEl.textContent = '空白工作區';
+        shapeDetailEl.textContent = '點擊或拖曳左側六色扣條開始探索幾何圖形';
+        shapeBadgeEl.classList.add('hidden');
+        shapeIconEl.textContent = '✦';
+        return;
+      }
+
+      // 找出所有獨立的關節頂點 (Vertices) 與邊 (Edges)
+      const vertices = [];
+      const nodeToVertexIdx = new Map();
+
+      for (const st of state.sticks) {
+        for (let endIdx = 0; endIdx <= 1; endIdx++) {
+          const key = `${st.id}:${endIdx}`;
+          if (!nodeToVertexIdx.has(key)) {
+            const cl = getJointCluster(st.id, endIdx);
+            const pt = endIdx === 0 ? st.p0 : st.p1;
+            const vIdx = vertices.length;
+            vertices.push({ x: pt.x, y: pt.y, nodes: cl });
+            cl.forEach(n => nodeToVertexIdx.set(`${n.stickId}:${n.endIdx}`, vIdx));
+          }
+        }
+      }
+
+      // 檢查是否有簡單閉合迴路（例如三角形、四邊形、五邊形、六邊形）
+      // 優先檢查目前選取的扣條所屬的連通分量
+      let targetComponent = state.sticks;
+      if (state.selectedStickId) {
+        const comp = getConnectedComponent(state.selectedStickId);
+        if (comp.length > 0) targetComponent = comp;
+      }
+
+      // 檢查 targetComponent 是否形成單一閉合多邊形（每個頂點度數皆為 2，且頂點數 === 邊數 >= 3）
+      const compVertexSet = new Set();
+      const vertexDegree = new Map();
+      for (const st of targetComponent) {
+        const v0 = nodeToVertexIdx.get(`${st.id}:0`);
+        const v1 = nodeToVertexIdx.get(`${st.id}:1`);
+        compVertexSet.add(v0);
+        compVertexSet.add(v1);
+        vertexDegree.set(v0, (vertexDegree.get(v0) || 0) + 1);
+        vertexDegree.set(v1, (vertexDegree.get(v1) || 0) + 1);
+      }
+
+      const nEdges = targetComponent.length;
+      const nVerts = compVertexSet.size;
+      const isClosedLoop = nEdges >= 3 && nEdges === nVerts &&
+        Array.from(compVertexSet).every(v => vertexDegree.get(v) === 2);
+
+      // 計算周長
+      const perimeter = targetComponent.reduce((acc, st) => {
+        return acc + (state.unitMode === 'edu' ? st.spec.eduUnits : st.spec.realCm);
+      }, 0);
+      const periText = state.unitMode === 'edu'
+        ? `${perimeter} 單位`
+        : `${perimeter.toFixed(2)} cm`;
+
+      if (!isClosedLoop) {
+        shapeBadgeEl.classList.add('hidden');
+        shapeIconEl.textContent = '📐';
+        shapeIconEl.className = 'w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-sm';
+        shapeNameEl.textContent = `開放式連桿結構（共 ${targetComponent.length} 根扣條）`;
+        shapeDetailEl.textContent = `總長度：${periText} ｜ 將開放端點彼此扣接即可圍成多邊形`;
+        return;
+      }
+
+      // 已形成閉合多邊形！進行精確幾何分類
+      shapeBadgeEl.classList.remove('hidden');
+      const lengths = targetComponent.map(s => state.unitMode === 'edu' ? s.spec.eduUnits : s.spec.realCm);
+      const angles = computePolygonAngles(targetComponent, vertices, nodeToVertexIdx);
+
+      let classifiedName = `${nEdges} 邊形`;
+      let extraDesc = `周長：${periText}`;
+      let iconSymbol = '⬡';
+
+      if (nEdges === 3) {
+        iconSymbol = '△';
+        const [a, b, c] = [...lengths].sort((x, y) => x - y);
+        const hasRightAngle = angles.some(ang => Math.abs(ang - 90) < 2.2);
+        const isEquilateral = Math.abs(a - b) < 0.01 && Math.abs(b - c) < 0.01;
+        const isIsosceles = Math.abs(a - b) < 0.01 || Math.abs(b - c) < 0.01;
+        const maxAngle = Math.max(...angles);
+
+        if (isEquilateral) {
+          classifiedName = '正三角形（等邊三角形）';
+        } else if (hasRightAngle && isIsosceles) {
+          classifiedName = '等腰直角三角形';
+        } else if (hasRightAngle) {
+          classifiedName = '直角三角形';
+        } else if (isIsosceles) {
+          classifiedName = maxAngle > 92 ? '鈍角等腰三角形' : '銳角等腰三角形';
+        } else if (maxAngle > 92) {
+          classifiedName = '鈍角三角形';
+        } else {
+          classifiedName = '銳角三角形';
+        }
+        const sumAng = Math.round(angles.reduce((s, v) => s + v, 0));
+        extraDesc = `邊長 (${lengths.join(', ')}) ｜ 內角和 ≈ ${sumAng}° ｜ 周長：${periText}`;
+
+      } else if (nEdges === 4) {
+        iconSymbol = '▱';
+        // 按順序排列四邊形頂點與邊
+        const ordered = getOrderedPolygon(targetComponent, vertices, nodeToVertexIdx);
+        const s = ordered.sideLengths; // [s0, s1, s2, s3]
+        const ang = ordered.angles;    // [a0, a1, a2, a3]
+
+        const allSidesEqual = Math.abs(s[0] - s[1]) < 0.01 && Math.abs(s[1] - s[2]) < 0.01 && Math.abs(s[2] - s[3]) < 0.01;
+        const oppSidesEqual = Math.abs(s[0] - s[2]) < 0.01 && Math.abs(s[1] - s[3]) < 0.01;
+        const allRightAngles = ang.every(a => Math.abs(a - 90) < 2.5);
+
+        // 檢查平行對邊（利用向量外積判斷）
+        const vPts = ordered.vertexCoords;
+        const parallel02 = areVectorsParallel(vPts[0], vPts[1], vPts[3], vPts[2]);
+        const parallel13 = areVectorsParallel(vPts[1], vPts[2], vPts[0], vPts[3]);
+
+        if (allSidesEqual && allRightAngles) {
+          classifiedName = '正方形';
+        } else if (allSidesEqual) {
+          classifiedName = '菱形（四邊等長）';
+        } else if (oppSidesEqual && allRightAngles) {
+          classifiedName = '長方形（矩形）';
+        } else if (oppSidesEqual || (parallel02 && parallel13)) {
+          classifiedName = '平行四邊形';
+        } else if (parallel02 || parallel13) {
+          classifiedName = '梯形';
+        } else if ((Math.abs(s[0] - s[1]) < 0.01 && Math.abs(s[2] - s[3]) < 0.01) ||
+                   (Math.abs(s[1] - s[2]) < 0.01 && Math.abs(s[3] - s[0]) < 0.01)) {
+          classifiedName = '箏形（鳶形）';
+        } else {
+          classifiedName = '一般四邊形';
+        }
+        extraDesc = `邊長 (${s.join(', ')}) ｜ 內角和 ≈ 360° ｜ 周長：${periText}`;
+      } else {
+        extraDesc = `邊長 (${lengths.join(', ')}) ｜ 周長：${periText}`;
+      }
+
+      shapeIconEl.textContent = iconSymbol;
+      shapeIconEl.className = 'w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-base';
+      shapeNameEl.textContent = classifiedName;
+      shapeDetailEl.textContent = extraDesc;
+    }
+
+    function areVectorsParallel(pA, pB, pC, pD) {
+      const ux = pB.x - pA.x, uy = pB.y - pA.y;
+      const vx = pD.x - pC.x, vy = pD.y - pC.y;
+      const cross = Math.abs(ux * vy - uy * vx);
+      const norm = Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1;
+      return (cross / norm) < 0.05; // 約小於 3 度誤差視為平行
+    }
+
+    // 取得閉合多邊形依序排列的頂點、邊長與內角
+    function getOrderedPolygon(compSticks, vertices, nodeToVertexIdx) {
+      const adj = new Map();
+      for (const st of compSticks) {
+        const v0 = nodeToVertexIdx.get(`${st.id}:0`);
+        const v1 = nodeToVertexIdx.get(`${st.id}:1`);
+        if (!adj.has(v0)) adj.set(v0, []);
+        if (!adj.has(v1)) adj.set(v1, []);
+        adj.get(v0).push({ to: v1, stick: st });
+        adj.get(v1).push({ to: v0, stick: st });
+      }
+
+      const startV = adj.keys().next().value;
+      const orderedVerts = [startV];
+      const orderedSticks = [];
+      let prevV = -1;
+      let currV = startV;
+
+      for (let i = 0; i < compSticks.length; i++) {
+        const neighbors = adj.get(currV);
+        const nextEdge = neighbors.find(e => e.to !== prevV) || neighbors[0];
+        orderedSticks.push(nextEdge.stick);
+        prevV = currV;
+        currV = nextEdge.to;
+        if (i < compSticks.length - 1) orderedVerts.push(currV);
+      }
+
+      const sideLengths = orderedSticks.map(s => state.unitMode === 'edu' ? s.spec.eduUnits : s.spec.realCm);
+      const vertexCoords = orderedVerts.map(vIdx => vertices[vIdx]);
+      const angles = [];
+
+      for (let i = 0; i < vertexCoords.length; i++) {
+        const prev = vertexCoords[(i - 1 + vertexCoords.length) % vertexCoords.length];
+        const curr = vertexCoords[i];
+        const next = vertexCoords[(i + 1) % vertexCoords.length];
+        angles.push(angleBetweenPoints(prev, curr, next));
+      }
+
+      return { vertexCoords, sideLengths, angles };
+    }
+
+    function computePolygonAngles(compSticks, vertices, nodeToVertexIdx) {
+      return getOrderedPolygon(compSticks, vertices, nodeToVertexIdx).angles;
+    }
+
+    function angleBetweenPoints(pA, pVertex, pB) {
+      const v1x = pA.x - pVertex.x;
+      const v1y = pA.y - pVertex.y;
+      const v2x = pB.x - pVertex.x;
+      const v2y = pB.y - pVertex.y;
+      const dot = v1x * v2x + v1y * v2y;
+      const mag = (Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y)) || 1;
+      const cosVal = Math.max(-1, Math.min(1, dot / mag));
+      return (Math.acos(cosVal) * 180) / Math.PI;
+    }
+
+    /**
+     * ============================================================================
+     * Canvas 擬真渲染引擎 (扣條立體質感、角度扇形、磁吸預覽)
+     * ============================================================================
+     */
+    function renderLoop() {
+      ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+
+      // 1. 繪製所有扣接處的角度扇形與度數標示（置於扣條底層）
+      if (state.showAngles) {
+        drawJointAngles();
+      }
+
+      // 2. 繪製每一根擬真塑膠扣條
+      for (const st of state.sticks) {
+        const isSelected = st.id === state.selectedStickId;
+        drawGeoStick(st, isSelected);
+      }
+
+      // 3. 繪製所有已扣接關節的立體卡榫扣鈕外觀
+      drawJointButtons();
+
+      // 4. 繪製端點磁吸預覽圈
+      if (state.snapCandidate) {
+        drawSnapIndicator(state.snapCandidate.x, state.snapCandidate.y);
+      }
+
+      // 5. 鎖定角度時，在每組已鎖定圖形的中心顯示小鎖頭
+      if (state.angleLock) {
+        drawLockBadges();
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    // 在已鎖定（由 2 根以上扣條組成）的圖形中心畫上鎖頭徽章
+    function drawLockBadges() {
+      const seen = new Set();
+      for (const st of state.sticks) {
+        if (seen.has(st.id)) continue;
+        const comp = getConnectedComponent(st.id);
+        comp.forEach(s => seen.add(s.id));
+        if (comp.length < 2) continue;
+        let sx = 0, sy = 0;
+        comp.forEach(s => { sx += s.p0.x + s.p1.x; sy += s.p0.y + s.p1.y; });
+        const cx = sx / (comp.length * 2);
+        const cy = sy / (comp.length * 2);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#e11d48';
+        ctx.stroke();
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🔒', cx, cy + 1);
+        ctx.restore();
+      }
+    }
+
+    // 繪製單根立體塑膠扣條
+    function drawGeoStick(st, isSelected) {
+      const { p0, p1, spec } = st;
+      const dx = p1.x - p0.x;
+      const dy = p1.y - p0.y;
+      const len = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
+
+      ctx.save();
+      ctx.translate(p0.x, p0.y);
+      ctx.rotate(angle);
+
+      const halfThick = STICK_THICKNESS / 2;
+      const totalWidth = len + STICK_THICKNESS;
+
+      // 選取外發光輪廓
+      if (isSelected) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(245, 158, 11, 0.75)';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
+        roundRectPath(ctx, -halfThick - 3, -halfThick - 3, totalWidth + 6, STICK_THICKNESS + 6, halfThick + 3);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 扣條投影陰影
+      ctx.save();
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 3;
+
+      // 塑膠立體漸層主體
+      const grad = ctx.createLinearGradient(0, -halfThick, 0, halfThick);
+      grad.addColorStop(0, spec.lightColor);
+      grad.addColorStop(0.28, spec.color);
+      grad.addColorStop(0.78, spec.color);
+      grad.addColorStop(1, spec.darkColor);
+
+      ctx.fillStyle = grad;
+      roundRectPath(ctx, -halfThick, -halfThick, totalWidth, STICK_THICKNESS, halfThick);
+      ctx.fill();
+      ctx.restore();
+
+      // 邊框描線
+      ctx.strokeStyle = isSelected ? '#f59e0b' : spec.darkColor;
+      ctx.lineWidth = isSelected ? 2 : 1;
+      roundRectPath(ctx, -halfThick, -halfThick, totalWidth, STICK_THICKNESS, halfThick);
+      ctx.stroke();
+
+      // 中央加強筋凹槽紋理（還原實體扣條特徵）
+      const grooveMargin = 14;
+      if (len > grooveMargin * 2 + 10) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+        roundRectPath(ctx, grooveMargin, -2.5, len - grooveMargin * 2, 5, 2.5);
+        ctx.fill();
+      }
+
+      // 兩端圓形扣孔（未扣接時顯示為白色圓孔）
+      drawEndHole(0, 0, st.conn0.length > 0, `${st.id}:0` === state.selectedNodeKey);
+      drawEndHole(len, 0, st.conn1.length > 0, `${st.id}:1` === state.selectedNodeKey);
+
+      // 顯示扣條長度數值標籤
+      if (state.showLengths) {
+        ctx.save();
+        ctx.translate(len / 2, 0);
+        // 保持文字正向閱讀（不倒立）
+        if (angle > Math.PI / 2 || angle < -Math.PI / 2) {
+          ctx.rotate(Math.PI);
+        }
+        const label = getStickDisplayValue(spec);
+        ctx.font = '700 11px "Inter", "Noto Sans TC", sans-serif';
+        const textW = ctx.measureText(label).width;
+        const badgeW = textW + 10;
+        const badgeH = 16;
+
+        // 膠囊底色
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        roundRectPath(ctx, -badgeW / 2, -badgeH / 2, badgeW, badgeH, 8);
+        ctx.fill();
+        ctx.strokeStyle = spec.darkColor;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // 數字文字
+        ctx.fillStyle = '#1e293b';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, 0, 0.5);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function drawEndHole(x, y, isConnected, isNodeSelected) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = isConnected ? '#f8fafc' : '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = isNodeSelected ? 2.5 : 1.3;
+      ctx.strokeStyle = isNodeSelected ? '#f59e0b' : 'rgba(15, 23, 42, 0.45)';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 繪製已扣接關節的立體卡榫扣鈕外觀
+    function drawJointButtons() {
+      const visited = new Set();
+      for (const st of state.sticks) {
+        for (let endIdx = 0; endIdx <= 1; endIdx++) {
+          const key = `${st.id}:${endIdx}`;
+          if (visited.has(key)) continue;
+          const cl = getJointCluster(st.id, endIdx);
+          cl.forEach(n => visited.add(`${n.stickId}:${n.endIdx}`));
+
+          if (cl.length > 1) {
+            const pt = endIdx === 0 ? st.p0 : st.p1;
+            const isSelected = cl.some(n => `${n.stickId}:${n.endIdx}` === state.selectedNodeKey);
+
+            ctx.save();
+            // 外圈立體金屬/塑膠卡榫帽
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 7.2, 0, Math.PI * 2);
+            const btnGrad = ctx.createRadialGradient(pt.x - 2, pt.y - 2, 1, pt.x, pt.y, 7.2);
+            btnGrad.addColorStop(0, '#ffffff');
+            btnGrad.addColorStop(0.6, '#e2e8f0');
+            btnGrad.addColorStop(1, '#64748b');
+            ctx.fillStyle = btnGrad;
+            ctx.fill();
+            ctx.lineWidth = isSelected ? 2.5 : 1.5;
+            ctx.strokeStyle = isSelected ? '#f59e0b' : '#334155';
+            ctx.stroke();
+
+            // 中心扣點凹心
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);
+            ctx.fillStyle = isSelected ? '#f59e0b' : '#475569';
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    // 繪製扣接夾角的扇形與角度度數 (°)
+    function drawJointAngles() {
+      const visited = new Set();
+      for (const st of state.sticks) {
+        for (let endIdx = 0; endIdx <= 1; endIdx++) {
+          const key = `${st.id}:${endIdx}`;
+          if (visited.has(key)) continue;
+          const cl = getJointCluster(st.id, endIdx);
+          cl.forEach(n => visited.add(`${n.stickId}:${n.endIdx}`));
+
+          if (cl.length >= 2) {
+            const center = endIdx === 0 ? st.p0 : st.p1;
+            // 計算所有從此關節發出的射線角度
+            const rays = cl.map(n => {
+              const s = state.sticks.find(item => item.id === n.stickId);
+              const otherPt = n.endIdx === 0 ? s.p1 : s.p0;
+              return Math.atan2(otherPt.y - center.y, otherPt.x - center.x);
+            }).sort((a, b) => a - b);
+
+            // 若剛好兩條扣條相接，顯示較小的內角（或雙邊角度）
+            if (rays.length === 2) {
+              let diff = rays[1] - rays[0];
+              let startAng = rays[0];
+              let endAng = rays[1];
+              if (diff > Math.PI) {
+                startAng = rays[1];
+                endAng = rays[0] + Math.PI * 2;
+                diff = endAng - startAng;
+              }
+              const deg = (diff * 180) / Math.PI;
+              if (deg > 1 && deg < 179.5) {
+                drawAngleSector(center.x, center.y, startAng, endAng, deg);
+              }
+            } else {
+              // 多條扣條交會於同一點時，依序繪製相鄰射線夾角
+              for (let i = 0; i < rays.length; i++) {
+                const a1 = rays[i];
+                const a2 = i === rays.length - 1 ? rays[0] + Math.PI * 2 : rays[i + 1];
+                const diff = a2 - a1;
+                const deg = (diff * 180) / Math.PI;
+                if (deg > 5 && deg < 175) {
+                  drawAngleSector(center.x, center.y, a1, a2, deg);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    function drawAngleSector(cx, cy, startAng, endAng, deg) {
+      const radius = 32;
+      const isRightAngle = Math.abs(deg - 90) < 1.8;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, radius, startAng, endAng);
+      ctx.closePath();
+      ctx.fillStyle = isRightAngle ? 'rgba(16, 185, 129, 0.18)' : 'rgba(99, 102, 241, 0.14)';
+      ctx.fill();
+      ctx.strokeStyle = isRightAngle ? 'rgba(5, 150, 105, 0.65)' : 'rgba(79, 70, 229, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // 角度數值文字
+      const midAng = (startAng + endAng) / 2;
+      const textDist = radius + 16;
+      const tx = cx + Math.cos(midAng) * textDist;
+      const ty = cy + Math.sin(midAng) * textDist;
+      const degText = isRightAngle ? '90°' : `${Math.round(deg)}°`;
+
+      ctx.font = '700 11px "Inter", sans-serif';
+      const tw = ctx.measureText(degText).width;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      roundRectPath(ctx, tx - tw / 2 - 4, ty - 8, tw + 8, 16, 6);
+      ctx.fill();
+
+      ctx.fillStyle = isRightAngle ? '#047857' : '#4338ca';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(degText, tx, ty);
+      ctx.restore();
+    }
+
+    // 繪製端點靠近時的磁吸預覽圈
+    function drawSnapIndicator(x, y) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, 16, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = '#f59e0b';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function roundRectPath(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    /**
+     * ============================================================================
+     * 工具列控制、複製、刪除、單位切換與教學範本載入
+     * ============================================================================
+     */
+    function toggleUnitMode() {
+      state.unitMode = state.unitMode === 'edu' ? 'real' : 'edu';
+      const label = document.getElementById('unitModeLabel');
+      label.textContent = state.unitMode === 'edu'
+        ? '單位：教學整數 (5~12)'
+        : '單位：實測公分 (cm)';
+
+      // 重新調整畫布上現有扣條的長度並進行物理約束鬆弛
+      for (const st of state.sticks) {
+        const targetLen = getStickPixelLength(st.spec);
+        const dx = st.p1.x - st.p0.x;
+        const dy = st.p1.y - st.p0.y;
+        const d = Math.hypot(dx, dy) || 1;
+        st.p1.x = st.p0.x + (dx / d) * targetLen;
+        st.p1.y = st.p0.y + (dy / d) * targetLen;
+      }
+      solveConstraints(null, 40);
+      renderPalette();
+      analyzeGeometry();
+      showToast(state.unitMode === 'edu' ? '已切換為「教學整數單位」' : '已切換為「實測公分數 (cm)」', '📏');
+    }
+
+    function setAngleLock(on, silent) {
+      state.angleLock = on;
+      const btn = document.getElementById('btnToggleAngleLock');
+      if (btn) {
+        btn.className = 'px-2 py-1 rounded-md text-[11px] border transition flex items-center gap-1 shrink-0 ' + (on
+          ? 'bg-rose-50 border-rose-300 text-rose-700 font-bold'
+          : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200 font-medium');
+      }
+      const icon = document.getElementById('lockIcon');
+      if (icon) icon.textContent = on ? '🔒' : '🔓';
+      if (!silent) {
+        showToast(on ? '角度已鎖定：拖曳只會整體旋轉或移動，不會變形' : '已解除角度鎖定', on ? '🔒' : '🔓');
+      }
+    }
+
+    function toggleAngleLock() {
+      setAngleLock(!state.angleLock, false);
+    }
+
+    function toggleOption(optKey) {
+      state[optKey] = !state[optKey];
+      const btnMap = {
+        showLengths: 'btnToggleLength',
+        showAngles: 'btnToggleAngle',
+        angleSnap: 'btnToggleAngleSnap',
+        showGrid: 'btnToggleGrid'
+      };
+      const btn = document.getElementById(btnMap[optKey]);
+      if (btn) {
+        if (state[optKey]) {
+          btn.className = btn.className
+            .replace('bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200', '')
+            .trim() + ' bg-emerald-50 border-emerald-300 text-emerald-800';
+        } else {
+          btn.className = btn.className
+            .replace('bg-emerald-50 border-emerald-300 text-emerald-800', '')
+            .trim() + ' bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200';
+        }
+      }
+
+      if (optKey === 'showGrid') {
+        canvasContainer.className = state.showGrid
+          ? 'flex-1 w-full h-full canvas-grid-bg relative overflow-hidden'
+          : 'flex-1 w-full h-full canvas-plain-bg relative overflow-hidden';
+      }
+    }
+
+    function updateToolbarButtons() {
+      const hasStick = Boolean(state.selectedStickId);
+      document.getElementById('btnDuplicate').disabled = !hasStick;
+      document.getElementById('btnDeleteSelected').disabled = !hasStick;
+
+      let canDetach = false;
+      if (state.selectedNodeKey) {
+        const [sid, eIdx] = state.selectedNodeKey.split(':');
+        canDetach = getJointCluster(sid, Number(eIdx)).length > 1;
+      } else if (hasStick) {
+        const st = state.sticks.find(s => s.id === state.selectedStickId);
+        if (st && (st.conn0.length > 0 || st.conn1.length > 0)) {
+          canDetach = true;
+        }
+      }
+      document.getElementById('btnDetachSelected').disabled = !canDetach;
+    }
+
+    function duplicateSelected() {
+      const st = state.sticks.find(s => s.id === state.selectedStickId);
+      if (!st) return;
+      const newStick = createStick(st.specId, st.p0.x + 28, st.p0.y + 28, st.p1.x + 28, st.p1.y + 28);
+      state.selectedStickId = newStick.id;
+      state.selectedNodeKey = null;
+      updateToolbarButtons();
+      analyzeGeometry();
+      showToast(`已複製「${st.spec.name}」`, '📋');
+    }
+
+    function detachSelectedJoint() {
+      if (state.selectedNodeKey) {
+        const [sid, eIdx] = state.selectedNodeKey.split(':');
+        detachJoint(sid, Number(eIdx));
+      } else if (state.selectedStickId) {
+        const st = state.sticks.find(s => s.id === state.selectedStickId);
+        if (st) {
+          if (st.conn0.length > 0) detachJoint(st.id, 0);
+          if (st.conn1.length > 0) detachJoint(st.id, 1);
+        }
+      }
+      updateToolbarButtons();
+    }
+
+    function deleteSelected() {
+      const targetId = state.selectedStickId;
+      if (!targetId) return;
+
+      // 移除其他扣條對該扣條的連結參照
+      for (const st of state.sticks) {
+        st.conn0 = st.conn0.filter(c => c.stickId !== targetId);
+        st.conn1 = st.conn1.filter(c => c.stickId !== targetId);
+      }
+
+      state.sticks = state.sticks.filter(s => s.id !== targetId);
+      state.selectedStickId = null;
+      state.selectedNodeKey = null;
+      updateToolbarButtons();
+      analyzeGeometry();
+      showToast('已刪除選取的扣條', '🗑️');
+    }
+
+    function requestClearCanvas() {
+      if (state.sticks.length === 0) return;
+      document.getElementById('confirmModal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirmModal').classList.add('hidden');
+    }
+
+    function confirmClearCanvas() {
+      state.sticks = [];
+      state.selectedStickId = null;
+      state.selectedNodeKey = null;
+      closeConfirmModal();
+      closeChallengeBanner();
+      updateToolbarButtons();
+      analyzeGeometry();
+      showToast('已清空工作畫布', '🧹');
+    }
+
+    let drawerMode = null;
+    function openDrawer(mode) {
+      const drawer = document.getElementById('taskDrawer');
+      // 再次點擊同一個按鈕 → 收起
+      if (!drawer.classList.contains('hidden') && drawerMode === mode) {
+        drawer.classList.add('hidden');
+        return;
+      }
+      drawerMode = mode;
+      const isTasks = mode === 'tasks';
+      document.getElementById('drawerSectionTasks').classList.toggle('hidden', !isTasks);
+      document.getElementById('drawerSectionPresets').classList.toggle('hidden', isTasks);
+      document.getElementById('drawerTitle').textContent = isTasks ? '教學探索任務' : '經典幾何圖形範本';
+      drawer.classList.remove('hidden');
+    }
+
+    function toggleTaskDrawer() {
+      document.getElementById('taskDrawer').classList.add('hidden');
+    }
+
+    function closeChallengeBanner() {
+      document.getElementById('activeChallengeBanner').classList.add('hidden');
+    }
+
+    /**
+     * ============================================================================
+     * 內建教學探索挑戰與幾何圖形範本
+     * ============================================================================
+     */
+    function loadChallenge(challengeId) {
+      state.sticks = [];
+      state.selectedStickId = null;
+      state.selectedNodeKey = null;
+      // 挑戰題預設切換為整數單位方便學生計算
+      if (state.unitMode !== 'edu') toggleUnitMode();
+
+      const cx = canvasWidth * 0.5;
+      const cy = canvasHeight * 0.54;
+      const banner = document.getElementById('activeChallengeBanner');
+      const titleEl = document.getElementById('challengeTitle');
+      const descEl = document.getElementById('challengeDesc');
+
+      if (challengeId === 'triangleInequalityFail') {
+        // 紅(12)、紫(6)、橘(5)：5 + 6 = 11 < 12，無法閉合！
+        const lenRed = getStickPixelLength(STICK_SPECS[0]);    // 12
+        const lenPurple = getStickPixelLength(STICK_SPECS[4]); // 6
+        const lenOrange = getStickPixelLength(STICK_SPECS[5]); // 5
+
+        const sRed = createStick('red', cx - lenRed / 2, cy + 40, cx + lenRed / 2, cy + 40);
+        const sPurple = createStick('purple', cx - lenRed / 2, cy + 40, cx - lenRed / 2 + lenPurple * 0.8, cy + 40 - lenPurple * 0.6);
+        const sOrange = createStick('orange', cx + lenRed / 2, cy + 40, cx + lenRed / 2 - lenOrange * 0.8, cy + 40 - lenOrange * 0.6);
+
+        connectNodes(sRed.id, 0, sPurple.id, 0);
+        connectNodes(sRed.id, 1, sOrange.id, 0);
+
+        titleEl.textContent = '挑戰 1：三角形三邊關係（任意兩邊和大於第三邊）';
+        descEl.textContent = '試著轉動紫(6)與橘(5)的自由端點！因為 5 + 6 = 11 < 12，兩短邊怎麼轉都碰不到一起喔！試著把橘色換成綠色(7)看看吧！';
+
+      } else if (challengeId === 'quadInstability') {
+        // 平行四邊形：上下為藍(10)，左右為綠(7)
+        const lenBlue = getStickPixelLength(STICK_SPECS[1]);  // 10
+        const lenGreen = getStickPixelLength(STICK_SPECS[3]); // 7
+        const skew = 48;
+        const h = Math.sqrt(Math.max(100, lenGreen * lenGreen - skew * skew));
+
+        const pBL = { x: cx - lenBlue / 2, y: cy + h / 2 };
+        const pBR = { x: cx + lenBlue / 2, y: cy + h / 2 };
+        const pTL = { x: pBL.x + skew, y: cy - h / 2 };
+        const pTR = { x: pBR.x + skew, y: cy - h / 2 };
+
+        const sBottom = createStick('blue', pBL.x, pBL.y, pBR.x, pBR.y);
+        const sTop = createStick('blue', pTL.x, pTL.y, pTR.x, pTR.y);
+        const sLeft = createStick('green', pBL.x, pBL.y, pTL.x, pTL.y);
+        const sRight = createStick('green', pBR.x, pBR.y, pTR.x, pTR.y);
+
+        connectNodes(sBottom.id, 0, sLeft.id, 0);
+        connectNodes(sBottom.id, 1, sRight.id, 0);
+        connectNodes(sTop.id, 0, sLeft.id, 1);
+        connectNodes(sTop.id, 1, sRight.id, 1);
+
+        titleEl.textContent = '挑戰 2：四邊形的不穩定性與平行四邊形性質';
+        descEl.textContent = '拖曳上方任一關節點左右推拉！觀察四邊形為何會變形？並觀察兩組對角是否永遠保持相等，且能推拉成 90° 的長方形！';
+
+      } else if (challengeId === 'triangleStability') {
+        // 7-8-10 三角形
+        const lenBlue = getStickPixelLength(STICK_SPECS[1]);   // 10
+        const lenYellow = getStickPixelLength(STICK_SPECS[2]); // 8
+        const lenGreen = getStickPixelLength(STICK_SPECS[3]);  // 7
+
+        const p0 = { x: cx - lenBlue / 2, y: cy + 55 };
+        const p1 = { x: cx + lenBlue / 2, y: cy + 55 };
+        const p2 = { x: cx - 10, y: cy - 85 };
+
+        const s1 = createStick('blue', p0.x, p0.y, p1.x, p1.y);
+        const s2 = createStick('yellow', p0.x, p0.y, p2.x, p2.y);
+        const s3 = createStick('green', p1.x, p1.y, p2.x, p2.y);
+
+        connectNodes(s1.id, 0, s2.id, 0);
+        connectNodes(s1.id, 1, s3.id, 0);
+        connectNodes(s2.id, 1, s3.id, 1);
+        solveConstraints(null, 50);
+
+        titleEl.textContent = '挑戰 3：三角形的剛性穩定與內角和 180°';
+        descEl.textContent = '試著拉動三角形的任何一個頂點，你會發現整個三角形只會整體移動或旋轉，形狀與三個內角完全不會變形！';
+      }
+
+      banner.classList.remove('hidden');
+      setAngleLock(false, true);
+      document.getElementById('taskDrawer').classList.add('hidden');
+      updateToolbarButtons();
+      analyzeGeometry();
+    }
+
+    function loadPreset(presetId, silent = false) {
+      state.sticks = [];
+      state.selectedStickId = null;
+      state.selectedNodeKey = null;
+      closeChallengeBanner();
+
+      const cx = canvasWidth * 0.5;
+      const cy = canvasHeight * 0.53;
+
+      if (presetId === 'equilateral') {
+        // 正三角形 (8-8-8 黃色)
+        const L = getStickPixelLength(STICK_SPECS[2]);
+        const h = (L * Math.sqrt(3)) / 2;
+        const p0 = { x: cx - L / 2, y: cy + h / 2.5 };
+        const p1 = { x: cx + L / 2, y: cy + h / 2.5 };
+        const p2 = { x: cx, y: p0.y - h };
+
+        const s1 = createStick('yellow', p0.x, p0.y, p1.x, p1.y);
+        const s2 = createStick('yellow', p0.x, p0.y, p2.x, p2.y);
+        const s3 = createStick('yellow', p1.x, p1.y, p2.x, p2.y);
+        connectNodes(s1.id, 0, s2.id, 0);
+        connectNodes(s1.id, 1, s3.id, 0);
+        connectNodes(s2.id, 1, s3.id, 1);
+
+      } else if (presetId === 'rightTriangle') {
+        // 直角三角形 (6-8-10 紫-黃-藍)
+        if (state.unitMode !== 'edu') toggleUnitMode();
+        const L6 = getStickPixelLength(STICK_SPECS[4]);
+        const L8 = getStickPixelLength(STICK_SPECS[2]);
+        const pCorner = { x: cx - L8 / 2, y: cy + L6 / 2 };
+        const pRight = { x: pCorner.x + L8, y: pCorner.y };
+        const pTop = { x: pCorner.x, y: pCorner.y - L6 };
+
+        const sBottom = createStick('yellow', pCorner.x, pCorner.y, pRight.x, pRight.y);
+        const sLeft = createStick('purple', pCorner.x, pCorner.y, pTop.x, pTop.y);
+        const sHyp = createStick('blue', pRight.x, pRight.y, pTop.x, pTop.y);
+
+        connectNodes(sBottom.id, 0, sLeft.id, 0);
+        connectNodes(sBottom.id, 1, sHyp.id, 0);
+        connectNodes(sLeft.id, 1, sHyp.id, 1);
+
+      } else if (presetId === 'isosceles') {
+        // 等腰三角形 (10-10-6 藍-藍-紫)
+        const L10 = getStickPixelLength(STICK_SPECS[1]);
+        const L6 = getStickPixelLength(STICK_SPECS[4]);
+        const h = Math.sqrt(L10 * L10 - (L6 / 2) * (L6 / 2));
+        const p0 = { x: cx - L6 / 2, y: cy + h / 2.2 };
+        const p1 = { x: cx + L6 / 2, y: cy + h / 2.2 };
+        const p2 = { x: cx, y: p0.y - h };
+
+        const sBase = createStick('purple', p0.x, p0.y, p1.x, p1.y);
+        const sLeft = createStick('blue', p0.x, p0.y, p2.x, p2.y);
+        const sRight = createStick('blue', p1.x, p1.y, p2.x, p2.y);
+        connectNodes(sBase.id, 0, sLeft.id, 0);
+        connectNodes(sBase.id, 1, sRight.id, 0);
+        connectNodes(sLeft.id, 1, sRight.id, 1);
+
+      } else if (presetId === 'rhombus') {
+        // 菱形 (7-7-7-7 綠色)
+        const L7 = getStickPixelLength(STICK_SPECS[3]);
+        const ang = (60 * Math.PI) / 180;
+        const dx = Math.cos(ang) * L7;
+        const dy = Math.sin(ang) * L7;
+        const pBL = { x: cx - (L7 + dx) / 2, y: cy + dy / 2 };
+        const pBR = { x: pBL.x + L7, y: pBL.y };
+        const pTL = { x: pBL.x + dx, y: pBL.y - dy };
+        const pTR = { x: pBR.x + dx, y: pBR.y - dy };
+
+        const s1 = createStick('green', pBL.x, pBL.y, pBR.x, pBR.y);
+        const s2 = createStick('green', pTL.x, pTL.y, pTR.x, pTR.y);
+        const s3 = createStick('green', pBL.x, pBL.y, pTL.x, pTL.y);
+        const s4 = createStick('green', pBR.x, pBR.y, pTR.x, pTR.y);
+        connectNodes(s1.id, 0, s3.id, 0);
+        connectNodes(s1.id, 1, s4.id, 0);
+        connectNodes(s2.id, 0, s3.id, 1);
+        connectNodes(s2.id, 1, s4.id, 1);
+
+      } else if (presetId === 'trapezoid') {
+        // 等腰梯形：上底紫(6)、下底紅(12)、兩腰綠(7)
+        if (state.unitMode !== 'edu') toggleUnitMode();
+        const L12 = getStickPixelLength(STICK_SPECS[0]);
+        const L6 = getStickPixelLength(STICK_SPECS[4]);
+        const L7 = getStickPixelLength(STICK_SPECS[3]);
+        const offset = (L12 - L6) / 2;
+        const h = Math.sqrt(L7 * L7 - offset * offset);
+
+        const pBL = { x: cx - L12 / 2, y: cy + h / 2 };
+        const pBR = { x: cx + L12 / 2, y: cy + h / 2 };
+        const pTL = { x: cx - L6 / 2, y: cy - h / 2 };
+        const pTR = { x: cx + L6 / 2, y: cy - h / 2 };
+
+        const sBottom = createStick('red', pBL.x, pBL.y, pBR.x, pBR.y);
+        const sTop = createStick('purple', pTL.x, pTL.y, pTR.x, pTR.y);
+        const sLeft = createStick('green', pBL.x, pBL.y, pTL.x, pTL.y);
+        const sRight = createStick('green', pBR.x, pBR.y, pTR.x, pTR.y);
+        connectNodes(sBottom.id, 0, sLeft.id, 0);
+        connectNodes(sBottom.id, 1, sRight.id, 0);
+        connectNodes(sTop.id, 0, sLeft.id, 1);
+        connectNodes(sTop.id, 1, sRight.id, 1);
+      }
+
+      solveConstraints(null, 50);
+      if (!silent) {
+        setAngleLock(false, true);
+        document.getElementById('taskDrawer').classList.add('hidden');
+        showToast('已載入幾何圖形範本！試著拖曳頂點觀察變化', '📐');
+      }
+      updateToolbarButtons();
+      analyzeGeometry();
+    }
+
+    // 浮動提示訊息控制
+    let toastTimer = null;
+    function showToast(text, icon = '✨') {
+      const toast = document.getElementById('toastMessage');
+      document.getElementById('toastText').textContent = text;
+      document.getElementById('toastIcon').textContent = icon;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    // 啟動應用程式
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
