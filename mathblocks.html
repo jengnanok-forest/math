@@ -1,0 +1,2282 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>數學積木互動探索關</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    /* 統一正方形單位邊長 --unit-size：確保格線與積木每個 1 cm 單位格皆為正方形 */
+    :root {
+      --unit-size: 40px;
+      --max-cols: 18;
+      --max-rows: 8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+      background-color: #f4f8fc;
+      color: #1e293b;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* 柔和星點教育背景裝飾 */
+    .starry-bg {
+      background-color: #f5f9fd;
+      background-image:
+        radial-gradient(circle at 12% 16%, rgba(56, 189, 248, 0.14) 0, rgba(56, 189, 248, 0) 220px),
+        radial-gradient(circle at 88% 12%, rgba(251, 146, 60, 0.12) 0, rgba(251, 146, 60, 0) 240px),
+        radial-gradient(circle at 82% 84%, rgba(34, 197, 94, 0.11) 0, rgba(34, 197, 94, 0) 230px);
+      position: relative;
+    }
+
+    .star-deco {
+      position: fixed;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.45;
+    }
+
+    /* 1cm 正方形格線操作台（寬高皆以 --unit-size 為基準） */
+    .grid-canvas {
+      position: relative;
+      width: 100%;
+      cursor: grab;
+      background-color: #1e293b;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.22) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.22) 1px, transparent 1px),
+        linear-gradient(to right, rgba(125, 211, 252, 0.28) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(125, 211, 252, 0.28) 1px, transparent 1px);
+      background-size:
+        var(--unit-size) var(--unit-size),
+        var(--unit-size) var(--unit-size),
+        calc(var(--unit-size) * 5) calc(var(--unit-size) * 5),
+        calc(var(--unit-size) * 5) calc(var(--unit-size) * 5);
+      background-position: 0 0;
+      touch-action: none;
+    }
+
+    /* 水平排排看參考列底線 */
+    .row-guide-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-bottom: 1px dashed rgba(100, 116, 139, 0.35);
+      pointer-events: none;
+    }
+
+    /* 木質立體積木樣式 */
+    .wooden-rod {
+      position: absolute;
+      border-radius: 0;
+      box-shadow:
+        0 4px 0 rgba(15, 23, 42, 0.24),
+        0 7px 14px rgba(15, 23, 42, 0.14),
+        inset 0 2px 1px rgba(255, 255, 255, 0.55),
+        inset 0 -2px 2px rgba(0, 0, 0, 0.2);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+      cursor: grab;
+      touch-action: none;
+      overflow: hidden;
+    }
+
+    .wooden-rod::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.05) 0px,
+        rgba(255, 255, 255, 0.05) 6px,
+        rgba(0, 0, 0, 0.03) 6px,
+        rgba(0, 0, 0, 0.03) 12px
+      );
+      pointer-events: none;
+    }
+
+    .wooden-rod:hover {
+      filter: brightness(1.04);
+    }
+
+    .wooden-rod:active,
+    .wooden-rod.is-dragging {
+      cursor: grabbing;
+      z-index: 50;
+      box-shadow:
+        0 10px 22px rgba(15, 23, 42, 0.26),
+        0 3px 0 rgba(15, 23, 42, 0.28),
+        inset 0 2px 1px rgba(255, 255, 255, 0.65);
+    }
+
+    .wooden-rod.is-selected {
+      outline: 3px solid #38bdf8;
+      outline-offset: 1px;
+      box-shadow:
+        0 0 0 4px rgba(14, 165, 233, 0.22),
+        0 6px 14px rgba(15, 23, 42, 0.22);
+    }
+
+    /* 積木內部 1 cm x 1 cm 正方形虛線分隔：橫向與直向皆嚴格維持 --unit-size 正方形 */
+    .rod-ticks {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      pointer-events: none;
+    }
+
+    .rod-ticks.is-horizontal {
+      flex-direction: row;
+    }
+
+    .rod-ticks.is-vertical {
+      flex-direction: column;
+    }
+
+    .rod-tick-cell {
+      flex: 0 0 auto;
+      width: var(--unit-size);
+      height: var(--unit-size);
+      box-sizing: border-box;
+    }
+
+    .rod-ticks.is-horizontal .rod-tick-cell {
+      border-right: 1px dashed rgba(255, 255, 255, 0.45);
+    }
+
+    .rod-ticks.is-horizontal .rod-tick-cell:last-child {
+      border-right: none;
+    }
+
+    .rod-ticks.is-vertical .rod-tick-cell {
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.45);
+    }
+
+    .rod-ticks.is-vertical .rod-tick-cell:last-child {
+      border-bottom: none;
+    }
+
+    /* 淺色積木（1 cm 淺灰白、5 cm 黃色）使用較深虛線以清晰呈現正方形分隔 */
+    .wooden-rod.is-light-rod .rod-ticks.is-horizontal .rod-tick-cell {
+      border-right-color: rgba(30, 41, 59, 0.34);
+    }
+
+    .wooden-rod.is-light-rod .rod-ticks.is-vertical .rod-tick-cell {
+      border-bottom-color: rgba(30, 41, 59, 0.34);
+    }
+
+    .rod-label {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.78rem;
+      letter-spacing: 0.02em;
+      line-height: 1;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      pointer-events: none;
+    }
+
+    .rod-label.light-rod {
+      color: #334155;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+
+    .rod-label.dark-text {
+      color: #ffffff;
+    }
+
+    /* 目標長度指示線 */
+    .target-ruler-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: repeating-linear-gradient(
+        to bottom,
+        #ef4444 0px,
+        #ef4444 7px,
+        transparent 7px,
+        transparent 13px
+      );
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    .target-ruler-badge {
+      position: absolute;
+      top: 6px;
+      transform: translateX(-50%);
+      background: #ef4444;
+      color: #ffffff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      box-shadow: 0 2px 8px rgba(239, 68, 68, 0.35);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* 立體積木：以 SVG 繪製，不用木質方塊外觀 */
+    .wooden-rod.is-solid {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      overflow: visible;
+    }
+    .wooden-rod.is-solid::before { display: none; }
+    .wooden-rod.is-solid.is-dragging { filter: drop-shadow(0 8px 10px rgba(15, 23, 42, 0.3)); }
+
+    /* 立體畫布：不顯示底格 */
+    .grid-canvas.no-grid { background-image: none !important; background-color: #1e293b; }
+
+    .no-scrollbar { scrollbar-width: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(226, 232, 240, 0.5);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.75);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="starry-bg min-h-screen flex flex-col lg:h-screen lg:overflow-hidden">
+  <!-- 柔和星點 SVG 裝飾 -->
+  <svg class="star-deco top-20 left-6 w-8 h-8 text-sky-300" viewBox="0 0 24 24" fill="currentColor">
+    <path d="M12 2l2.7 6.3L21.5 9l-5.1 4.5L18 20.2 12 16.6 6 20.2l1.6-6.7L2.5 9l6.8-.7L12 2z" />
+  </svg>
+  <svg class="star-deco top-36 right-12 w-11 h-11 text-amber-300" viewBox="0 0 24 24" fill="currentColor">
+    <path d="M12 2l2.7 6.3L21.5 9l-5.1 4.5L18 20.2 12 16.6 6 20.2l1.6-6.7L2.5 9l6.8-.7L12 2z" />
+  </svg>
+  <svg class="star-deco bottom-14 left-16 w-10 h-10 text-emerald-300" viewBox="0 0 24 24" fill="currentColor">
+    <path d="M12 2l2.7 6.3L21.5 9l-5.1 4.5L18 20.2 12 16.6 6 20.2l1.6-6.7L2.5 9l6.8-.7L12 2z" />
+  </svg>
+
+  <!-- 頂部導覽與模式列 -->
+  <header class="hidden" aria-hidden="true">
+    <div class="max-w-[1600px] mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-md">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h10M4 12h16M4 17h7" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold text-slate-800 tracking-tight flex items-center gap-2">
+            <span>數學積木互動探索關</span>
+            <span class="hidden md:inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-700">1–10 cm 數感操作</span>
+          </h1>
+          <p class="text-xs text-slate-500">在無限大的自由畫布上拖曳積木、旋轉對齊格線（可拖曳移動、滾輪或雙指縮放），探索加法分解與等值替換</p>
+        </div>
+      </div>
+
+      <!-- 模式切換與快速動作 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/80" role="tablist">
+          <button id="tabFreeMode" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-white text-sky-700 shadow-sm">
+            自由創作模式
+          </button>
+          <button id="tabChallengeMode" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900">
+            教學挑戰關卡
+          </button>
+        </div>
+
+        <button id="btnToggleHelp" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition">
+          操作說明
+        </button>
+
+        <button id="btnClearBoard" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-rose-600 text-white border border-rose-700 hover:bg-rose-700 shadow-xs transition">
+          一鍵清除
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 操作說明彈窗（可收合） -->
+  <div id="helpBanner" class="hidden relative z-10 max-w-[1600px] w-full mx-auto px-3 sm:px-6 pt-3">
+    <div class="bg-amber-50/95 border border-amber-200 rounded-2xl p-4 text-sm text-slate-700 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="space-y-1">
+        <div class="font-bold text-amber-900">💡 快速操作指南</div>
+        <ul class="text-xs sm:text-sm space-y-1 text-slate-700 list-disc list-inside">
+          <li><strong>加入積木：</strong>積木數量不限，點擊左側積木會放在畫布中央，或拖曳放到指定位置。</li>
+          <li><strong>移動與吸附：</strong>拖曳畫布上的積木會自動對齊 1 cm 正方形格線並避免重疊；靠近相鄰積木邊緣時也會智慧吸附。</li>
+          <li><strong>移動與縮放畫布：</strong>畫布是無限範圍，在空白處按住拖曳（或單指滑動）即可移動；用<strong>滑鼠滾輪</strong>、<strong>雙指捲合</strong>或工具列的 −／＋ 來縮放。上方工具列與左側積木盒不會跟著動。</li>
+          <li><strong>立體積木：</strong>左側切到「立體積木」分區，有白色積木（1）、橘色積木（10）、百格板（100）、千立方（1000），其中橘色積木可以旋轉。</li>
+          <li><strong>立體畫布：</strong>切到「立體積木」就是真正的 3D 空間：點左側積木放入；在空白處按住拖曳可旋轉視角，滾輪或雙指縮放，右鍵／Shift 拖曳平移。拖曳積木到想放的位置，會自動貼地或疊在別的積木上；按「轉向」改變積木的方向。</li>
+          <li><strong>旋轉與刪除：</strong>點選畫布上的積木後，可按<strong>旋轉 90°</strong>（內部虛線永遠維持 1 cm × 1 cm 正方形）、<strong>退回庫存</strong>，或使用鍵盤 <kbd class="px-1.5 py-0.5 bg-white border rounded text-xs">R</kbd> 旋轉、<kbd class="px-1.5 py-0.5 bg-white border rounded text-xs">Delete</kbd> 退回。</li>
+        </ul>
+      </div>
+      <button id="btnCloseHelp" type="button" class="self-start sm:self-center px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-900 text-xs font-bold hover:bg-amber-100 transition">
+        知道了
+      </button>
+    </div>
+  </div>
+
+  <!-- 友善提示訊息列 -->
+  <div id="toastMessage" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden pointer-events-none">
+    <div class="px-4 py-2.5 rounded-2xl bg-slate-900/92 text-white text-xs sm:text-sm font-semibold shadow-xl border border-slate-700 flex items-center gap-2">
+      <span id="toastIcon">✨</span>
+      <span id="toastText">提示訊息</span>
+    </div>
+  </div>
+
+  <!-- 主內容區：三欄響應式配置 -->
+  <main class="relative z-10 flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] min-h-0 gap-4 items-start lg:items-stretch">
+
+    <!-- 左側：積木盒（1 cm ~ 10 cm 庫存） -->
+    <section class="lg:col-span-3 flex flex-col lg:h-full lg:min-h-0 bg-white/95 backdrop-blur rounded-2xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-800">積木盒</h2>
+          <p class="text-xs text-slate-500">點擊立即放入畫布，或拖曳放置</p>
+        </div>
+
+      </div>
+
+      <div id="zoneTabs" class="flex rounded-xl bg-slate-100 p-1 border border-slate-200 mb-2.5" role="tablist">
+        <button id="zoneRods" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-bold bg-white text-sky-700 shadow-sm transition"><svg width="18" height="15" viewBox="0 0 18 15" aria-hidden="true"><rect x="0" y="0" width="6" height="4" fill="#ef4444"/><rect x="0" y="5.5" width="11" height="4" fill="#a855f7"/><rect x="0" y="11" width="17" height="4" fill="#f97316"/></svg>長度積木</button>
+        <button id="zoneSolids" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition"><svg width="17" height="16" viewBox="0 0 17 16" aria-hidden="true"><polygon points="0,5 4,1 16,1 12,5" fill="#fca5a5"/><polygon points="12,5 16,1 16,12 12,16" fill="#b91c1c"/><rect x="0" y="5" width="12" height="11" fill="#ef4444"/></svg>立體積木</button>
+      </div>
+
+      <!-- 積木清單 -->
+      <div id="rodInventoryList" class="space-y-1.5 max-h-[45vh] lg:max-h-none flex-1 min-h-0 overflow-y-auto no-scrollbar">
+        <!-- 由 JavaScript 動態渲染 -->
+      </div>
+
+      <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+        <span id="stockSummaryText">畫布上已用：0 根</span>
+      </div>
+    </section>
+
+    <!-- 中央：拼組畫布 -->
+    <section id="canvasSection" class="lg:col-span-9 bg-white/95 backdrop-blur rounded-2xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 flex flex-col gap-3 lg:h-full lg:min-h-0">
+      <!-- 畫布上方工具列 -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          
+          <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200 cursor-pointer">
+            <input id="toggleSnapEdges" type="checkbox" checked class="rounded text-sky-600" />
+            <span>邊緣吸附</span>
+          </label>
+
+          <button id="btnResetView" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100 transition">⌂ 回原點</button>
+
+          <div class="inline-flex items-center rounded-xl bg-slate-50 border border-slate-200 overflow-hidden">
+            <button id="btnZoomOut" type="button" class="px-2.5 py-1.5 text-sm font-extrabold text-slate-600 hover:bg-slate-100 transition" title="縮小">−</button>
+            <button id="btnZoomReset" type="button" class="px-2 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 min-w-[3.2rem] border-x border-slate-200 transition" title="恢復 100%">100%</button>
+            <button id="btnZoomIn" type="button" class="px-2.5 py-1.5 text-sm font-extrabold text-slate-600 hover:bg-slate-100 transition" title="放大">＋</button>
+          </div>
+
+          <div id="layerControl" class="hidden inline-flex items-center rounded-xl bg-violet-50 border border-violet-200 overflow-hidden" title="立體畫布的前後位置：層數越大越靠後">
+            <button id="btnLayerFront" type="button" class="px-2.5 py-1.5 text-sm font-extrabold text-violet-700 hover:bg-violet-100 transition" title="往前一層">－</button>
+            <span id="layerLabel" class="px-2 text-xs font-bold text-violet-700 min-w-[3.6rem] text-center border-x border-violet-200">第 0 層</span>
+            <button id="btnLayerBack" type="button" class="px-2.5 py-1.5 text-sm font-extrabold text-violet-700 hover:bg-violet-100 transition" title="往後一層">＋</button>
+          </div>
+        </div>
+
+        <!-- 選取積木快速操作與一鍵清除 -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="btnMoveMode" type="button" class="hidden px-2.5 py-1.5 rounded-xl text-xs font-bold border transition bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100" title="切換：貼在一起的積木一起搬動，或一次只搬一塊（電腦上也可按住 Alt 暫時單塊搬動）">🔗 一起搬動</button>
+          <button id="btnExportImg" type="button" class="hidden px-2.5 py-1.5 rounded-xl text-xs font-bold border transition bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100" title="把目前立體畫布的畫面存成 PNG 圖檔">📷 匯出圖檔</button>
+          <button id="btnRotateSelected" type="button" disabled class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 disabled:opacity-40 disabled:pointer-events-none transition">
+            ↻ 旋轉 90°
+          </button>
+          <button id="btnDeleteSelected" type="button" disabled class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 disabled:opacity-40 disabled:pointer-events-none transition">
+            退回庫存
+          </button>
+          <button id="btnCanvasClear" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-rose-600 text-white hover:bg-rose-700 shadow-xs transition">
+            一鍵清除
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-col lg:flex-1 lg:min-h-0">
+        <div id="cmRulerHeader" class="relative flex-none h-6 bg-slate-50 border border-b-0 border-slate-200 rounded-t-xl overflow-hidden text-[11px] font-bold text-slate-500 select-none"></div>
+        <div id="boardCanvas" class="grid-canvas relative h-[60vh] lg:h-auto lg:flex-1 lg:min-h-0 rounded-b-xl border border-slate-200 overflow-hidden">
+          <div id="boardWorld" class="absolute left-0 top-0"></div>
+          <div id="boardOverlay" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+        </div>
+        <div id="solidStage" class="hidden relative h-[60vh] lg:h-auto lg:flex-1 lg:min-h-0 rounded-xl border border-slate-700 overflow-hidden" style="touch-action:none"></div>
+      </div>
+    </section>
+
+    <!-- 右側：即時長度算式分析 & 教學挑戰關卡 -->
+    <aside id="sidePanel" class="hidden lg:col-span-3 space-y-4 lg:h-full lg:min-h-0 lg:overflow-y-auto no-scrollbar">
+      <!-- 挑戰關卡面板（僅在「教學挑戰關卡」模式顯示） -->
+      <div id="challengePanel" class="hidden bg-gradient-to-br from-indigo-50 via-white to-sky-50 rounded-2xl border border-indigo-200 shadow-sm p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-indigo-600 text-white">
+            挑戰關卡
+          </span>
+          <span id="challengeProgressBadge" class="text-xs font-bold text-indigo-700">第 1 / 5 關</span>
+        </div>
+
+        <h3 id="challengeTitle" class="text-base font-extrabold text-slate-800">關卡標題</h3>
+        <p id="challengeDesc" class="text-xs sm:text-sm text-slate-600 leading-relaxed">關卡說明</p>
+
+        <div id="challengeHintBox" class="text-xs bg-white/80 border border-indigo-100 rounded-xl p-2.5 text-indigo-800">
+          💡 提示：<span id="challengeHintText"></span>
+        </div>
+
+        <div id="challengeFeedback" class="hidden text-xs font-bold rounded-xl p-2.5"></div>
+
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button id="btnPrevChallenge" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition">
+            上一關
+          </button>
+          <button id="btnCheckChallenge" type="button" class="flex-1 px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition">
+            檢查答案
+          </button>
+          <button id="btnNextChallenge" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition">
+            下一關
+          </button>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    /**
+     * 數學積木規格設定（1 cm ~ 10 cm 精準色彩與邊框規格）
+     */
+    const ROD_SPECS = [
+      { length: 1,  name: '1 cm 積木',  colorName: '淺灰白', bg: '#f1f5f9', border: '#cbd5e1', textClass: 'light-rod', isLight: true },
+      { length: 2,  name: '2 cm 積木',  colorName: '紅色',   bg: '#ef4444', border: '#b91c1c', textClass: 'dark-text', isLight: false },
+      { length: 3,  name: '3 cm 積木',  colorName: '綠色',   bg: '#65a30d', border: '#4d7c0f', textClass: 'dark-text', isLight: false },
+      { length: 4,  name: '4 cm 積木',  colorName: '紫色',   bg: '#9333ea', border: '#6b21a8', textClass: 'dark-text', isLight: false },
+      { length: 5,  name: '5 cm 積木',  colorName: '黃色',   bg: '#facc15', border: '#ca8a04', textClass: 'light-rod', isLight: true },
+      { length: 6,  name: '6 cm 積木',  colorName: '藍綠色', bg: '#0d9488', border: '#0f766e', textClass: 'dark-text', isLight: false },
+      { length: 7,  name: '7 cm 積木',  colorName: '深灰黑', bg: '#334155', border: '#0f172a', textClass: 'dark-text', isLight: false },
+      { length: 8,  name: '8 cm 積木',  colorName: '棕色',   bg: '#92400e', border: '#78350f', textClass: 'dark-text', isLight: false },
+      { length: 9,  name: '9 cm 積木',  colorName: '藍色',   bg: '#0284c7', border: '#0369a1', textClass: 'dark-text', isLight: false },
+      { length: 10, name: '10 cm 積木', colorName: '橘色',   bg: '#f97316', border: '#c2410c', textClass: 'dark-text', isLight: false }
+    ];
+
+    // 百格板：10 × 10 的平面板（用 length = 100 代表，不計入長度算式）
+    const PLATE_LENGTH = 100;
+    const PLATE_SPEC = { length: PLATE_LENGTH, name: '百格板', colorName: '10×10＝100格', bg: '#facc15', border: '#ca8a04', textClass: 'light-rod', isLight: true, isPlate: true };
+    function isPlate(rod) { return rod.length === PLATE_LENGTH; }
+
+    // 立體積木（十進位積木）：length 用 1000 以上的代碼表示，不計入長度算式
+    // cols/rows = 在畫布上佔的格數；nx/ny/nz = 正面橫向、縱向與深度方向的小方塊數；depth = 立體感的斜向位移（格）
+    const SOLID_SPECS = {
+      1001: { length: 1001, name: '白色積木', colorName: '＝1',    isSolid: true, textClass: 'dark-text', isLight: false, bg: '#f8fafc', border: '#94a3b8', cols: 1,  rows: 1,  nx: 1,  ny: 1,  nz: 1,  depth: 0.3, rotatable: false, front: '#f8fafc', top: '#ffffff', side: '#cbd5e1', edge: '#94a3b8', previewU: 11 },
+      1010: { length: 1010, name: '橘色積木', colorName: '＝10',   isSolid: true, textClass: 'dark-text', isLight: false, bg: '#f97316', border: '#9a3412', cols: 10, rows: 1,  nx: 10, ny: 1,  nz: 1,  depth: 0.3, rotatable: true,  front: '#f97316', top: '#fdba74', side: '#c2410c', edge: '#9a3412', previewU: 11 },
+      1100: { length: 1100, name: '百格板',   colorName: '＝100',  isSolid: true, textClass: 'dark-text', isLight: false, bg: '#3b82f6', border: '#1e3a8a', cols: 10, rows: 10, nx: 10, ny: 10, nz: 1,  depth: 0.3, rotatable: false, front: '#3b82f6', top: '#93c5fd', side: '#1d4ed8', edge: '#1e3a8a', previewU: 6 },
+      2000: { length: 2000, name: '千立方',   colorName: '＝1000', isSolid: true, textClass: 'dark-text', isLight: false, bg: '#ef4444', border: '#7f1d1d', cols: 10, rows: 10, nx: 10, ny: 10, nz: 10, depth: 2.5, rotatable: false, front: '#ef4444', top: '#fca5a5', side: '#b91c1c', edge: '#7f1d1d', previewU: 5 }
+    };
+    // 立體的 2–9 cm 長條積木：沿用長度積木的顏色，代碼 1002–1009（不計入長度算式）
+    const mixHex = (a, b, t) => {
+      const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16));
+      const pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+      return '#' + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, '0')).join('');
+    };
+    for (let n = 2; n <= 9; n++) {
+      const r = ROD_SPECS.find(s => s.length === n);
+      SOLID_SPECS[1000 + n] = {
+        length: 1000 + n, name: `${r.colorName.replace(/色$/, '')}色積木`.replace('深灰黑色', '深灰黑色'), colorName: `＝${n}`, isSolid: true, textClass: 'dark-text', isLight: false,
+        bg: r.bg, border: r.border, cols: n, rows: 1, nx: n, ny: 1, nz: 1, depth: 0.3, rotatable: true,
+        front: r.bg, top: mixHex(r.bg, '#ffffff', 0.45), side: mixHex(r.bg, '#000000', 0.25), edge: r.border,
+        previewU: 11 // 1 cm 的縮圖寬度一致，積木長度才按比例
+      };
+    }
+    const SOLID_LIST = [SOLID_SPECS[1001], ...[2, 3, 4, 5, 6, 7, 8, 9].map(n => SOLID_SPECS[1000 + n]), SOLID_SPECS[1010], SOLID_SPECS[1100], SOLID_SPECS[2000]];
+    function isSolid(rod) { return rod.length >= 1000; }
+
+    // 斜投影：每後退一層，畫面往右上移動 SOLID_K 格
+    const SOLID_K = 0.25;
+    Object.values(SOLID_SPECS).forEach(sp => {
+      const [a, b, c] = [sp.nx, sp.ny, sp.nz];
+      const seen = new Set();
+      sp.perms = [];
+      [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]].forEach(p => {
+        const k = p.join(',');
+        if (!seen.has(k)) { seen.add(k); sp.perms.push(p); }
+      });
+      sp.rotatable = sp.perms.length > 1;
+    });
+    // 積木在三個方向（橫、縱、前後）的格數；orient 是方向編號
+    function solidDims(length, orient) {
+      const sp = SOLID_SPECS[length];
+      return sp.perms[(Number(orient) || 0) % sp.perms.length];
+    }
+
+    // 立體積木以「正面＝完整格子、深度面往右上延伸」繪製：
+    // 正面剛好填滿佔用的格數，相鄰積木的正面無縫相接；上面與右側面畫在另一層（在所有正面之後），
+    // 所以被相鄰積木貼住的面自然被遮住，疊在一起就像合成一整塊。
+    function solidGeom(length, rotated, u) {
+      const sp = SOLID_SPECS[length];
+      const [nx, ny, nz] = solidDims(length, rotated);
+      return { sp, nx, ny, nz, W: nx * u, H: ny * u, d: nz * SOLID_K * u };
+    }
+
+    function solidBackInner(length, rotated, u) {
+      const { sp, nx, ny, nz, W, H, d } = solidGeom(length, rotated, u);
+      const L = [];
+      const ln = (x1, y1, x2, y2) => L.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+      for (let i = 1; i < nx; i++) { const x = i * W / nx; ln(x, 0, x + d, -d); }
+      for (let j = 1; j < ny; j++) { const y = j * H / ny; ln(W, y, W + d, y - d); }
+      for (let k = 1; k < nz; k++) { const t = k / nz * d; ln(t, -t, W + t, -t); ln(W + t, -t, W + t, H - t); }
+      const topPts = `0,0 ${d},${-d} ${W + d},${-d} ${W},0`;
+      const sidePts = `${W},0 ${W + d},${-d} ${W + d},${H - d} ${W},${H}`;
+      return `<polygon points="${topPts}" fill="${sp.top}"/><polygon points="${sidePts}" fill="${sp.side}"/>` +
+        `<g stroke="rgba(255,255,255,0.5)" stroke-width="1">${L.join('')}</g>` +
+        `<g fill="none" stroke="${sp.edge}" stroke-width="1.2" stroke-linejoin="miter"><polygon points="${topPts}"/><polygon points="${sidePts}"/></g>`;
+    }
+
+    function solidFrontInner(length, rotated, u) {
+      const { sp, nx, ny, W, H } = solidGeom(length, rotated, u);
+      const L = [];
+      const ln = (x1, y1, x2, y2) => L.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+      for (let i = 1; i < nx; i++) { const x = i * W / nx; ln(x, 0, x, H); }
+      for (let j = 1; j < ny; j++) { const y = j * H / ny; ln(0, y, W, y); }
+      return `<rect x="0" y="0" width="${W}" height="${H}" fill="${sp.front}"/>` +
+        `<g stroke="rgba(255,255,255,0.5)" stroke-width="1">${L.join('')}</g>` +
+        `<rect x="0.6" y="0.6" width="${W - 1.2}" height="${H - 1.2}" fill="none" stroke="${sp.edge}" stroke-width="1.2"/>`;
+    }
+
+    function solidLayerSVG(inner, length, rotated, u) {
+      const { W, H } = solidGeom(length, rotated, u);
+      return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;overflow:visible;pointer-events:none">${inner}</svg>`;
+    }
+    function solidFrontSVG(length, rotated, u) { return solidLayerSVG(solidFrontInner(length, rotated, u), length, rotated, u); }
+    function solidBackSVG(length, rotated, u) { return solidLayerSVG(solidBackInner(length, rotated, u), length, rotated, u); }
+
+    // 積木盒縮圖：背面＋正面合成一張圖
+    function solidPreviewSVG(length, u) {
+      const { W, H, d } = solidGeom(length, false, u);
+      return `<svg width="${W + d}" height="${H + d}" viewBox="0 0 ${W + d} ${H + d}" style="display:block">` +
+        `<g transform="translate(0,${d})">${solidBackInner(length, false, u)}${solidFrontInner(length, false, u)}</g></svg>`;
+    }
+
+    // ===== 立體畫布（Three.js）：真正的 3D 空間，積木自動貼地或疊放 =====
+    const S3 = (() => {
+      const pieces = [];
+      let renderer = null, scene, camera, stage, selected = null, active = false;
+      let mates = new Set(), groupMode = true, starTile = null, starField = null;
+      const cam = { theta: -0.7, phi: 1.0, dist: 26, tx: 5, ty: 2, tz: 5 };
+      const BASE = 26;
+      const STAR_CELL = 120;
+      const ptrs = new Map();
+      let drag = null, orbit = null, pinch = null;
+      const ray = () => new THREE.Raycaster();
+
+      function sizes(p) { const d = solidDims(p.length, p.orient); return { sx: d[0], sz: d[1], sy: d[2] }; }
+      function makeGroup(p) {
+        const sp = SOLID_SPECS[p.length];
+        const { sx, sy, sz } = sizes(p);
+        const g = new THREE.Group();
+        const box = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), new THREE.MeshLambertMaterial({ color: sp.front }));
+        box.userData.id = p.id;
+        g.add(box);
+        const pts = [], hx = sx / 2, hy = sy / 2, hz = sz / 2, e = 0.004;
+        const seg = (a, b) => pts.push(...a, ...b);
+        for (let i = 0; i <= sx; i++) { const x = -hx + i; seg([x, -hy, hz + e], [x, hy, hz + e]); seg([x, -hy, -hz - e], [x, hy, -hz - e]); seg([x, hy + e, -hz], [x, hy + e, hz]); seg([x, -hy - e, -hz], [x, -hy - e, hz]); }
+        for (let j = 0; j <= sy; j++) { const y = -hy + j; seg([-hx, y, hz + e], [hx, y, hz + e]); seg([-hx, y, -hz - e], [hx, y, -hz - e]); seg([hx + e, y, -hz], [hx + e, y, hz]); seg([-hx - e, y, -hz], [-hx - e, y, hz]); }
+        for (let k = 0; k <= sz; k++) { const z = -hz + k; seg([-hx, hy + e, z], [hx, hy + e, z]); seg([-hx, -hy - e, z], [hx, -hy - e, z]); seg([hx + e, -hy, z], [hx + e, hy, z]); seg([-hx - e, -hy, z], [-hx - e, hy, z]); }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+        g.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: sp.edge, transparent: true, opacity: 0.5 })));
+        p.box = box; p.group = g;
+        const halo = new THREE.Mesh(new THREE.BoxGeometry(sx + 0.14, sy + 0.14, sz + 0.14), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.BackSide }));
+        halo.visible = false;
+        g.add(halo);
+        p.halo = halo;
+        scene.add(g);
+      }
+      function place(p) {
+        const { sx, sy, sz } = sizes(p);
+        p.group.position.set(p.x + sx / 2, p.y + sy / 2, p.z + sz / 2);
+        const isSel = p === selected;
+        p.halo.visible = isSel || mates.has(p);
+        p.halo.material.color.setHex(isSel ? 0x38bdf8 : 0x93c5fd);
+      }
+      // 兩塊積木有「面貼面」的接觸（上下疊放或左右前後貼合，接觸面積大於 0）
+      function touching(a, b) {
+        const A = sizes(a), B = sizes(b);
+        const ov = (a0, a1, b0, b1) => Math.min(a1, b1) > Math.max(a0, b0);
+        const ox = ov(a.x, a.x + A.sx, b.x, b.x + B.sx), oy = ov(a.y, a.y + A.sy, b.y, b.y + B.sy), oz = ov(a.z, a.z + A.sz, b.z, b.z + B.sz);
+        const fx = a.x + A.sx === b.x || b.x + B.sx === a.x;
+        const fy = a.y + A.sy === b.y || b.y + B.sy === a.y;
+        const fz = a.z + A.sz === b.z || b.z + B.sz === a.z;
+        return (fx && oy && oz) || (fy && ox && oz) || (fz && ox && oy);
+      }
+      // 貼在一起的一整組積木
+      function clusterOf(p) {
+        const out = [p], seen = new Set([p]);
+        for (let i = 0; i < out.length; i++) pieces.forEach(q => { if (!seen.has(q) && touching(out[i], q)) { seen.add(q); out.push(q); } });
+        return out;
+      }
+      function refreshMates() {
+        mates = (selected && groupMode) ? new Set(clusterOf(selected).filter(q => q !== selected)) : new Set();
+      }
+      // 重力：貼在一起的一組積木當作一個整體，落在地面或其他積木的頂面
+      function settle() {
+        const groups = [], seenP = new Set();
+        pieces.forEach(p => { if (seenP.has(p)) return; const g = clusterOf(p); g.forEach(q => seenP.add(q)); groups.push(g); });
+        const minYOf = g => Math.min(...g.map(q => q.y));
+        groups.sort((a, b) => minYOf(a) - minYOf(b));
+        const done = [];
+        groups.forEach(g => {
+          const minY = minYOf(g);
+          let base = 0;
+          g.forEach(m => {
+            const a = sizes(m);
+            let sup = 0;
+            done.forEach(q => {
+              const b = sizes(q);
+              if (m.x < q.x + b.sx && m.x + a.sx > q.x && m.z < q.z + b.sz && m.z + a.sz > q.z) sup = Math.max(sup, q.y + b.sy);
+            });
+            base = Math.max(base, sup - (m.y - minY));
+          });
+          g.forEach(m => { m.y = base + (m.y - minY); done.push(m); });
+        });
+        refreshMates();
+        pieces.forEach(place);
+      }
+      function render() { if (renderer) renderer.render(scene, camera); }
+      function updateCam() {
+        const sp = Math.sin(cam.phi), cp = Math.cos(cam.phi);
+        camera.position.set(cam.tx + cam.dist * sp * Math.sin(cam.theta), cam.ty + cam.dist * cp, cam.tz + cam.dist * sp * Math.cos(cam.theta));
+        camera.up.set(0, sp < 0 ? -1 : 1, 0);
+        camera.lookAt(cam.tx, cam.ty, cam.tz);
+        if (starField) starField.position.set(Math.round(cam.tx / STAR_CELL) * STAR_CELL, Math.round(cam.ty / STAR_CELL) * STAR_CELL, Math.round(cam.tz / STAR_CELL) * STAR_CELL);
+        render();
+      }
+      function syncZoom() {
+        state.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, BASE / cam.dist));
+        applyUnit();
+      }
+      function sync() {
+        document.getElementById('stockSummaryText').textContent = `畫布上已用：${pieces.length} 根`;
+        updateActionButtons();
+        render();
+      }
+      function resize() {
+        if (!renderer) return;
+        const w = stage.clientWidth, h = stage.clientHeight;
+        if (!w || !h) return;
+        renderer.setSize(w, h);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        render();
+      }
+      function init() {
+        if (renderer) return true;
+        stage = document.getElementById('solidStage');
+        if (typeof THREE === 'undefined') {
+          stage.innerHTML = '<div class="p-6 text-sm text-slate-500">3D 元件載入失敗，請檢查網路後重新整理。</div>';
+          return false;
+        }
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        stage.appendChild(renderer.domElement);
+        renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:none';
+        scene = new THREE.Scene();
+        scene.background = null;
+        // 夜晚星空：漸層夜空＋隨機星點（用 CSS 體現，不會隨畫面拉伸）
+        (function () {
+          const c = document.createElement('canvas');
+          c.width = c.height = 360;
+          const g = c.getContext('2d');
+          let seed = 20261205;
+          const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+          for (let i = 0; i < 24; i++) {
+            const x = rnd() * 360, y = rnd() * 360, big = rnd();
+            const r = big > 0.93 ? 1.9 : (big > 0.7 ? 1.2 : 0.7);
+            g.globalAlpha = 0.45 + rnd() * 0.55;
+            g.fillStyle = rnd() > 0.85 ? '#fde68a' : '#ffffff';
+            g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+          }
+          stage.style.backgroundImage = `url(${c.toDataURL()}), radial-gradient(circle at 85% 12%, rgba(254,243,199,0.22) 0, rgba(254,243,199,0) 12%), linear-gradient(to bottom, #060a1f 0%, #101a42 55%, #25397a 100%)`;
+          stage.style.backgroundColor = '#0b1230';
+          starTile = c;
+        })();
+        camera = new THREE.PerspectiveCamera(40, 1, 0.1, 400);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.62));
+        const sun = new THREE.DirectionalLight(0xffffff, 0.5);
+        sun.position.set(8, 20, 12);
+        scene.add(sun);
+        // 從下方仰望時，積木底面也要看得清楚：再補一盞從下方照上來的柔光
+        const fill = new THREE.DirectionalLight(0xffffff, 0.4);
+        fill.position.set(-6, -16, -8);
+        scene.add(fill);
+        // 無限星空：3×3×3 個相同的星點方塊，隨視角中心一格一格搬動，上下左右前後拖到哪裡都有星星、沒有邊界
+        (function () {
+          let sd = 987654321;
+          const rn = () => { sd = (sd * 1664525 + 1013904223) % 4294967296; return sd / 4294967296; };
+          const tile = [];
+          for (let i = 0; i < 28; i++) tile.push([rn() * STAR_CELL, rn() * STAR_CELL, rn() * STAR_CELL]);
+          const pos = [];
+          for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let d = -1; d <= 1; d++) {
+            tile.forEach(t => pos.push(t[0] + a * STAR_CELL - STAR_CELL / 2, t[1] + b * STAR_CELL - STAR_CELL / 2, t[2] + d * STAR_CELL - STAR_CELL / 2));
+          }
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          starField = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.85, depthWrite: false }));
+          starField.frustumCulled = false;
+          scene.add(starField);
+        })();
+        // 太空中沒有可見的地面：積木仍以 y = 0 為「看不見的底線」疊放，不再畫地面圓盤
+        new ResizeObserver(resize).observe(stage);
+        bind();
+        pieces.forEach(p => { makeGroup(p); });
+        resize(); settle(); updateCam();
+        return true;
+      }
+      function pointerRay(e) {
+        const r = renderer.domElement.getBoundingClientRect();
+        const rc = ray();
+        rc.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+        return rc;
+      }
+      function pick(e) {
+        const hit = pointerRay(e).intersectObjects(pieces.map(p => p.box))[0];
+        return hit ? pieces.find(p => p.id === hit.object.userData.id) : null;
+      }
+      // 游標指到的地面或積木表面 → 積木的格位置
+      function dropCell(e, p, skip) {
+        const { sx, sz } = sizes(p);
+        const rc = pointerRay(e);
+        const hit = rc.intersectObjects(pieces.filter(q => q !== p && !(skip && skip.has(q))).map(q => q.box))[0];
+        let c;
+        if (hit) c = hit.point.clone().add(hit.face.normal.clone().multiplyScalar(0.5));
+        else { c = new THREE.Vector3(); if (!rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), c)) return null; }
+        return { x: Math.round(c.x - sx / 2), z: Math.round(c.z - sz / 2) };
+      }
+      function select(p) { selected = p; refreshMates(); pieces.forEach(place); sync(); }
+      function bind() {
+        const el = renderer.domElement;
+        el.addEventListener('contextmenu', e => e.preventDefault());
+        el.addEventListener('wheel', e => {
+          e.preventDefault();
+          cam.dist = Math.max(BASE / MAX_ZOOM, Math.min(BASE / MIN_ZOOM, cam.dist * Math.exp(e.deltaY * 0.001)));
+          syncZoom(); updateCam();
+        }, { passive: false });
+        el.addEventListener('pointerdown', e => {
+          ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          el.setPointerCapture(e.pointerId);
+          if (ptrs.size === 2) {
+            const [a, b] = [...ptrs.values()];
+            pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+            drag = null; orbit = null;
+            return;
+          }
+          const p = pick(e);
+          if (p) {
+            select(p);
+            const single = !groupMode || e.altKey || e.ctrlKey || e.metaKey;
+            const members = single ? [p] : clusterOf(p);
+            mates = new Set(members.filter(q => q !== p));
+            pieces.forEach(place);
+            drag = { p, members, set: new Set(members), orig: members.map(m => ({ m, x: m.x, y: m.y, z: m.z })), x0: p.x, z0: p.z, sx: e.clientX, sy: e.clientY, moved: false };
+          }
+          else orbit = { x: e.clientX, y: e.clientY, moved: false, pan: e.button === 2 || e.shiftKey };
+        });
+        el.addEventListener('pointermove', e => {
+          if (!ptrs.has(e.pointerId)) return;
+          ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pinch && ptrs.size >= 2) {
+            const [a, b] = [...ptrs.values()];
+            const d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+            cam.dist = Math.max(BASE / MAX_ZOOM, Math.min(BASE / MIN_ZOOM, cam.dist * pinch.d / Math.max(d, 1)));
+            panBy(mx - pinch.mx, my - pinch.my);
+            pinch = { d, mx, my };
+            syncZoom(); updateCam();
+            return;
+          }
+          if (drag) {
+            if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return;
+            drag.moved = true;
+            const cell = dropCell(e, drag.p, drag.set);
+            if (cell) {
+              const dx = cell.x - drag.x0, dz = cell.z - drag.z0;
+              drag.orig.forEach(o => { o.m.x = o.x + dx; o.m.z = o.z + dz; o.m.y = 9999 + o.y; });
+              settle(); render();
+            }
+          } else if (orbit) {
+            const dx = e.clientX - orbit.x, dy = e.clientY - orbit.y;
+            orbit.x = e.clientX; orbit.y = e.clientY;
+            if (Math.abs(dx) + Math.abs(dy) > 0) orbit.moved = true;
+            if (orbit.pan) panBy(dx, dy);
+            else {
+              const flip = Math.sin(cam.phi) < 0 ? -1 : 1; // 翻過點頂之後畫面倒過來，左右拖曳方向也要跟著反過來
+              cam.theta -= flip * dx * 0.008;
+              cam.phi -= dy * 0.008;
+              if (cam.phi > Math.PI) cam.phi -= 2 * Math.PI; else if (cam.phi < -Math.PI) cam.phi += 2 * Math.PI;
+            }
+            updateCam();
+          }
+        });
+        const up = e => {
+          ptrs.delete(e.pointerId);
+          if (ptrs.size < 2) pinch = null;
+          if (orbit && !orbit.moved) select(null);
+          if (drag && drag.moved) sync();
+          drag = null; orbit = null;
+        };
+        el.addEventListener('pointerup', up);
+        el.addEventListener('pointercancel', up);
+      }
+      function panBy(dx, dy) {
+        // 依畫面的「右」和「上」方向平移，上下左右都沒有範圍限制
+        const k = cam.dist * 0.0016;
+        const f = new THREE.Vector3(cam.tx, cam.ty, cam.tz).sub(camera.position).normalize();
+        const r = new THREE.Vector3().crossVectors(f, camera.up);
+        if (r.lengthSq() < 1e-8) return;
+        r.normalize();
+        const u = new THREE.Vector3().crossVectors(r, f);
+        cam.tx += -dx * k * r.x + dy * k * u.x;
+        cam.ty += -dx * k * r.y + dy * k * u.y;
+        cam.tz += -dx * k * r.z + dy * k * u.z;
+      }
+      function add(length) {
+        const p = { id: 's' + Date.now() + Math.random().toString(36).slice(2, 6), length, orient: 0, x: 0, y: 9999, z: 0 };
+        const { sx, sz } = sizes(p);
+        // 從視角中心向外找沒被占用的位置；找不到就疊在上面
+        let best = null, bestD = 1e9;
+        for (let dx = -14; dx <= 14; dx++) for (let dz = -14; dz <= 14; dz++) {
+          const x = Math.round(cam.tx - sx / 2) + dx, z = Math.round(cam.tz - sz / 2) + dz;
+          if (pieces.some(q => { const b = sizes(q); return x < q.x + b.sx && x + sx > q.x && z < q.z + b.sz && z + sz > q.z; })) continue;
+          const d = dx * dx + dz * dz;
+          if (d < bestD) { bestD = d; best = { x, z }; }
+        }
+        p.x = best ? best.x : Math.round(cam.tx - sx / 2);
+        p.z = best ? best.z : Math.round(cam.tz - sz / 2);
+        pieces.push(p);
+        if (renderer) makeGroup(p);
+        selected = p;
+        if (renderer) { settle(); }
+        sync();
+      }
+      return {
+        pieces,
+        get selected() { return selected; },
+        activate(on) {
+          active = on;
+          if (on && init()) { resize(); syncZoom(); updateCam(); sync(); }
+        },
+        add,
+        get groupMode() { return groupMode; },
+        toggleMode() {
+          groupMode = !groupMode;
+          refreshMates();
+          if (renderer) { pieces.forEach(place); render(); }
+          return groupMode;
+        },
+        rotate() {
+          if (!selected) return;
+          const sp = SOLID_SPECS[selected.length];
+          if (!sp.rotatable) { showToast('這個積木各方向都一樣，不需要轉向', '🟨'); return; }
+          selected.orient = (selected.orient + 1) % sp.perms.length;
+          scene.remove(selected.group); makeGroup(selected);
+          selected.y = 9999; settle(); sync();
+        },
+        remove() {
+          if (!selected) return;
+          scene.remove(selected.group);
+          pieces.splice(pieces.indexOf(selected), 1);
+          selected = null; settle(); sync();
+        },
+        clear() {
+          pieces.forEach(p => scene && scene.remove(p.group));
+          pieces.length = 0; selected = null; mates = new Set(); sync();
+        },
+        exportBlob() {
+          if (!renderer) return Promise.resolve(null);
+          pieces.forEach(p => { p.halo.visible = false; }); // 匯出的圖不要選取外框
+          renderer.render(scene, camera);
+          const src = renderer.domElement, w = src.width, h = src.height;
+          const out = document.createElement('canvas');
+          out.width = w; out.height = h;
+          const g = out.getContext('2d');
+          const lin = g.createLinearGradient(0, 0, 0, h);
+          lin.addColorStop(0, '#060a1f'); lin.addColorStop(0.55, '#101a42'); lin.addColorStop(1, '#25397a');
+          g.fillStyle = lin; g.fillRect(0, 0, w, h);
+          const gr = 0.12 * Math.hypot(w * 0.85, h * 0.88);
+          const glow = g.createRadialGradient(w * 0.85, h * 0.12, 0, w * 0.85, h * 0.12, gr);
+          glow.addColorStop(0, 'rgba(254,243,199,0.22)'); glow.addColorStop(1, 'rgba(254,243,199,0)');
+          g.fillStyle = glow; g.fillRect(0, 0, w, h);
+          if (starTile) {
+            const ratio = w / Math.max(1, stage.clientWidth);
+            g.save(); g.scale(ratio, ratio);
+            g.fillStyle = g.createPattern(starTile, 'repeat');
+            g.fillRect(0, 0, w / ratio, h / ratio);
+            g.restore();
+          }
+          g.drawImage(src, 0, 0);
+          pieces.forEach(place);
+          render();
+          return new Promise(res => out.toBlob(res, 'image/png'));
+        },
+        applyZoom() { cam.dist = BASE / state.zoom; updateCam(); },
+        resetView() { Object.assign(cam, { theta: -0.7, phi: 1.0, dist: BASE, tx: 5, ty: 2, tz: 5 }); syncZoom(); updateCam(); }
+      };
+    })();
+
+    const DEFAULT_STOCK_COUNTS = {
+      1: 22, 2: 12, 3: 10, 4: 6, 5: 4,
+      6: 4, 7: 4, 8: 4, 9: 4, 10: 4
+    };
+
+    const MAX_TARGET = 60;
+    const INVENTORY_DRAG_THRESHOLD_PX = 6;
+    const BOARD_DRAG_THRESHOLD_PX = 4;
+
+    // 教學挑戰關卡資料
+    const CHALLENGES = [
+      {
+        id: 1,
+        title: '第 1 關：拼出 10 cm 的好朋友',
+        desc: '請在畫布上拼出一條總長剛好等於 10 cm 的積木組合（不能只放一根 10 cm 積木，至少使用 2 根積木）。',
+        hint: '試試看 4 cm + 6 cm，或是 3 cm + 7 cm，也可以用多根短積木合起來！',
+        targetLength: 10,
+        validate: (currentState) => {
+          const rows = groupRodsByRow(currentState.placedRods);
+          const matchedRow = rows.find(r => r.totalCm === 10 && r.rods.length >= 2);
+          if (matchedRow) {
+            return { pass: true, msg: `太棒了！你用 ${matchedRow.rods.map(x => x.length + ' cm').join(' + ')} 拼出了 10 cm！` };
+          }
+          return { pass: false, msg: '還差一點！請在同一列放入至少 2 根積木，讓總長度剛好是 10 cm。' };
+        }
+      },
+      {
+        id: 2,
+        title: '第 2 關：等值長度大替換',
+        desc: '放一根 8 cm（棕色）積木在第一列，並在第二列用「至少 3 根積木」拼出同樣 8 cm 的長度。',
+        hint: '第二列可以嘗試 2 cm + 3 cm + 3 cm，或 1 cm + 3 cm + 4 cm。',
+        targetLength: 8,
+        validate: (currentState) => {
+          const rows = groupRodsByRow(currentState.placedRods);
+          const hasEightRod = currentState.placedRods.some(r => r.length === 8 && !r.rotated);
+          const multiRowEight = rows.find(r => r.totalCm === 8 && r.rods.length >= 3);
+          if (hasEightRod && multiRowEight) {
+            return { pass: true, msg: `厲害！你成功完成了 8 cm 與 ${multiRowEight.rods.length} 根積木的等值長度比較！` };
+          }
+          return { pass: false, msg: '請確認畫布上有 1 根 8 cm 橫向積木，且有一列用至少 3 根積木拼出 8 cm。' };
+        }
+      },
+      {
+        id: 3,
+        title: '第 3 關：挑戰 12 cm 合成',
+        desc: '請利用積木拼出一組總長度剛好為 12 cm 的排法，看看有幾種不同的拆解方式。',
+        hint: '可以使用 5 cm + 7 cm、6 cm + 6 cm，或是 10 cm + 2 cm。',
+        targetLength: 12,
+        validate: (currentState) => {
+          const rows = groupRodsByRow(currentState.placedRods);
+          const match = rows.find(r => r.totalCm === 12);
+          if (match) {
+            return { pass: true, msg: `完成挑戰！${match.rods.map(x => x.length + ' cm').join(' + ')} = 12 cm！` };
+          }
+          return { pass: false, msg: '目前還沒有某一列的總長度剛好是 12 cm，再試試看吧！' };
+        }
+      },
+      {
+        id: 4,
+        title: '第 4 關：直向高塔小實驗',
+        desc: '請將至少 2 根積木「旋轉 90° 變直向」，並擺放在畫布上。',
+        hint: '點選畫布上的積木後，按「↻ 旋轉 90°」或鍵盤 R 鍵就能轉成直向。',
+        targetLength: null,
+        validate: (currentState) => {
+          const verticalCount = currentState.placedRods.filter(r => r.rotated).length;
+          if (verticalCount >= 2) {
+            return { pass: true, msg: `做得好！你已經將 ${verticalCount} 根積木轉成直向擺放。` };
+          }
+          return { pass: false, msg: `目前只有 ${verticalCount} 根直向積木，請再轉直 ${2 - verticalCount} 根。` };
+        }
+      },
+      {
+        id: 5,
+        title: '第 5 關：精準拼出 15 cm',
+        desc: '請用積木拼出一列總長剛好 15 cm 的組合，挑戰看看自己的組合技巧！',
+        hint: '10 cm + 5 cm 是最直覺的起點，也可以試試 9 cm + 6 cm 或 8 cm + 7 cm。',
+        targetLength: 15,
+        validate: (currentState) => {
+          const rows = groupRodsByRow(currentState.placedRods);
+          const match = rows.find(r => r.totalCm === 15);
+          if (match) {
+            return { pass: true, msg: `太神了！你精準拼出了 15 cm（${match.rods.map(x => x.length + ' cm').join(' + ')}）！` };
+          }
+          return { pass: false, msg: '還沒有拼出 15 cm，調整一下積木長度再檢查一次！' };
+        }
+      }
+    ];
+
+    // 應用程式狀態（預設空白畫布與預設無限庫存）
+    const state = {
+      remainingStock: {},
+      infiniteStock: true,
+      placedRods: [],       // { id, length, col, row, rotated }
+      selectedRodId: null,
+      snapEdges: true,
+      mode: 'free',         // 'free' | 'challenge'
+      challengeIndex: 0,
+      targetLength: null,
+      unitSize: 40,         // 統一正方形單位邊長（px）：每格寬 = 高 = unitSize
+      panX: 0,
+      panY: 0,
+      panSession: null,
+      baseUnit: 40,
+      zoom: 1,
+      pointers: new Map(),
+      pinch: null,
+      inventoryZone: 'rods',
+      layer: 0,
+      boards: { rods: [], solids: [] },
+      views: { rods: { panX: 0, panY: 0, zoom: 1 }, solids: { panX: 0, panY: 0, zoom: 1 } },
+      dragSession: null,    // { source, rodId?, length, rotated, startX, startY, offsetX, offsetY, previewCol, previewRow, hasCrossedThreshold }
+      suppressCanvasClick: false
+    };
+
+    function initStock() {
+      state.remainingStock = { ...DEFAULT_STOCK_COUNTS };
+    }
+
+    function getSpec(length) {
+      if (length >= 1000) return SOLID_SPECS[length];
+      return length === PLATE_LENGTH ? PLATE_SPEC : ROD_SPECS.find(s => s.length === length);
+    }
+
+    function getRodSpan(length, rotated) {
+      if (length === PLATE_LENGTH) return { spanCols: 10, spanRows: 10 };
+      if (length >= 1000) {
+        const [x, y] = solidDims(length, rotated);
+        return { spanCols: x, spanRows: y };
+      }
+      return rotated
+        ? { spanCols: 1, spanRows: length }
+        : { spanCols: length, spanRows: 1 };
+    }
+
+    // 積木在前後方向佔的層數（長度積木恆為 1）
+    function getRodDepth(length, rotated) {
+      return length >= 1000 ? solidDims(length, rotated)[2] : 1;
+    }
+
+    // 立體畫布的目前層（長度畫布恆為 0）
+    function currentLayer() {
+      return state.inventoryZone === 'solids' ? state.layer : 0;
+    }
+
+    // 檢查是否與既有積木重疊（橫、縱、前後三個方向都重疊才算）
+    function hasOverlapWithExisting(col, row, spanCols, spanRows, ignoreRodId = null, layer = 0, depth = 1) {
+      return state.placedRods.some(other => {
+        if (other.id === ignoreRodId) return false;
+        const o = getRodSpan(other.length, other.rotated);
+        const ol = other.layer || 0;
+        const od = getRodDepth(other.length, other.rotated);
+        return col < other.col + o.spanCols && col + spanCols > other.col &&
+               row < other.row + o.spanRows && row + spanRows > other.row &&
+               layer < ol + od && layer + depth > ol;
+      });
+    }
+
+    function isValidPlacement(col, row, length, rotated, ignoreRodId = null, layer = 0) {
+      if (!Number.isInteger(col) || !Number.isInteger(row)) return false;
+      const { spanCols, spanRows } = getRodSpan(length, rotated);
+      return !hasOverlapWithExisting(col, row, spanCols, spanRows, ignoreRodId, layer, getRodDepth(length, rotated));
+    }
+
+    // 目前可視畫布的中心（格座標）
+    function getViewCenterCell() {
+      const b = document.getElementById('boardCanvas');
+      return {
+        col: (b.clientWidth / 2 - state.panX) / state.unitSize,
+        row: (b.clientHeight / 2 - state.panY) / state.unitSize
+      };
+    }
+
+    // 尋找最近的不重疊格點；未指定偏好位置時以可視畫布中央為準
+    function findNearestValidSlot(length, rotated = false, preferredCol = null, preferredRow = null, ignoreRodId = null, layer = currentLayer()) {
+      const { spanCols, spanRows } = getRodSpan(length, rotated);
+      if (preferredCol === null || preferredRow === null) {
+        const c = getViewCenterCell();
+        const sh = layer * SOLID_K;
+        preferredCol = Math.round(c.col - sh - spanCols / 2);
+        preferredRow = Math.round(c.row + sh - spanRows / 2);
+      }
+      let best = null;
+      let bestScore = Infinity;
+      const R = 40;
+      for (let dr = -R; dr <= R; dr++) {
+        for (let dc = -R; dc <= R; dc++) {
+          const score = Math.hypot(dc, dr) + Math.abs(dr) * 0.25;
+          if (score >= bestScore) continue;
+          const c = preferredCol + dc;
+          const r = preferredRow + dr;
+          if (isValidPlacement(c, r, length, rotated, ignoreRodId, layer)) {
+            best = { col: c, row: r };
+            bestScore = score;
+          }
+        }
+      }
+      return best;
+    }
+
+    const MIN_ZOOM = 0.4;
+    const MAX_ZOOM = 3;
+
+    function applyUnit() {
+      state.unitSize = Math.round(state.baseUnit * state.zoom * 10) / 10;
+      document.documentElement.style.setProperty('--unit-size', `${state.unitSize}px`);
+      const label = document.getElementById('btnZoomReset');
+      if (label) label.textContent = `${Math.round(state.zoom * 100)}%`;
+    }
+
+    // 以畫布上的 (fx, fy)（相對畫布左上角）為中心縮放；未指定則以畫布中心
+    function setZoom(z, fx, fy) {
+      if (state.inventoryZone === 'solids') {
+        state.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
+        applyUnit();
+        S3.applyZoom();
+        return;
+      }
+      const b = document.getElementById('boardCanvas');
+      if (fx === undefined) { fx = b.clientWidth / 2; fy = b.clientHeight / 2; }
+      const wx = (fx - state.panX) / state.unitSize;
+      const wy = (fy - state.panY) / state.unitSize;
+      state.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
+      applyUnit();
+      state.panX = fx - wx * state.unitSize;
+      state.panY = fy - wy * state.unitSize;
+      applyPan();
+      renderBoard();
+    }
+
+    // 套用畫布平移：格線、積木層、刻度尺、目標線一起移動
+    function applyPan() {
+      state.panX = Math.round(state.panX);
+      state.panY = Math.round(state.panY);
+      document.getElementById('boardWorld').style.transform = `translate(${state.panX}px, ${state.panY}px)`;
+      const p = `${state.panX}px ${state.panY}px`;
+      document.getElementById('boardCanvas').style.backgroundPosition = [p, p, p, p].join(', ');
+      renderRuler();
+      renderTarget();
+    }
+
+    // 拖曳積木靠近畫布邊緣時自動平移
+    function autoScrollLoop() {
+      const s = state.dragSession;
+      if (!s || !s.hasCrossedThreshold) return;
+      const rect = document.getElementById('boardCanvas').getBoundingClientRect();
+      const edge = 48;
+      const maxSpeed = 14;
+      let dx = 0;
+      let dy = 0;
+      const near = s.lastX > rect.left - 24 && s.lastX < rect.right + 24 && s.lastY > rect.top - 24 && s.lastY < rect.bottom + 24;
+      if (near) {
+        if (s.lastX < rect.left + edge) dx = maxSpeed * (rect.left + edge - s.lastX) / edge;
+        else if (s.lastX > rect.right - edge) dx = -maxSpeed * (s.lastX - (rect.right - edge)) / edge;
+        if (s.lastY < rect.top + edge) dy = maxSpeed * (rect.top + edge - s.lastY) / edge;
+        else if (s.lastY > rect.bottom - edge) dy = -maxSpeed * (s.lastY - (rect.bottom - edge)) / edge;
+      }
+      dx = Math.max(-maxSpeed, Math.min(maxSpeed, dx));
+      dy = Math.max(-maxSpeed, Math.min(maxSpeed, dy));
+      if (dx || dy) {
+        state.panX += dx;
+        state.panY += dy;
+        applyPan();
+        updateDragPreviewFromPointer(s.lastX, s.lastY);
+      }
+      requestAnimationFrame(autoScrollLoop);
+    }
+
+    // 顯示友善提示訊息
+    let toastTimer = null;
+    function showToast(text, icon = '💡') {
+      const toastEl = document.getElementById('toastMessage');
+      const toastText = document.getElementById('toastText');
+      const toastIcon = document.getElementById('toastIcon');
+      toastText.textContent = text;
+      toastIcon.textContent = icon;
+      toastEl.classList.remove('hidden');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.classList.add('hidden');
+      }, 2400);
+    }
+
+    // 依螢幕寬度設定正方形單位邊長
+    function updateResponsiveMetrics() {
+      const w = window.innerWidth;
+      state.baseUnit = w < 480 ? 28 : (w < 768 ? 34 : 40);
+      applyUnit();
+      applyPan();
+      renderBoard();
+      updateAnalysis();
+      updateActionButtons();
+    }
+
+    // 渲染頂部公分刻度尺（固定在上方，只顯示目前可視範圍，隨平移更新）
+    function renderRuler() {
+      if (state.inventoryZone === 'solids') return;
+      const ruler = document.getElementById('cmRulerHeader');
+      const board = document.getElementById('boardCanvas');
+      const u = state.unitSize;
+      const width = board.clientWidth || ruler.clientWidth;
+      const step = u < 20 ? 5 : (u < 30 ? 2 : 1);
+      const first = Math.floor(-state.panX / u);
+      const last = Math.ceil((width - state.panX) / u);
+      const frag = document.createDocumentFragment();
+      for (let c = first; c <= last; c++) {
+        const cell = document.createElement('div');
+        cell.style.cssText = `position:absolute;top:0;height:100%;width:${u}px;left:${c * u + state.panX}px`;
+        cell.className = 'border-r border-slate-200 flex items-end justify-start pl-1 pb-0.5';
+        if ((((c + 1) % 5) + 5) % 5 === 0) cell.classList.add('bg-sky-50/80', 'text-sky-700');
+        cell.textContent = ((c + 1) % step === 0) ? `${c + 1}` : '';
+        frag.appendChild(cell);
+      }
+      ruler.innerHTML = '';
+      ruler.appendChild(frag);
+    }
+
+    // 目標長度參考線（畫在固定覆蓋層，隨平移更新）
+    function renderTarget() {
+      const overlay = document.getElementById('boardOverlay');
+      overlay.innerHTML = '';
+      if (!state.targetLength) return;
+      const xPos = state.targetLength * state.unitSize + state.panX;
+      const line = document.createElement('div');
+      line.className = 'target-ruler-line';
+      line.style.left = `${xPos}px`;
+      const badge = document.createElement('div');
+      badge.className = 'target-ruler-badge';
+      badge.style.left = `${xPos}px`;
+      badge.textContent = `目標 ${state.targetLength} cm`;
+      overlay.appendChild(line);
+      overlay.appendChild(badge);
+    }
+
+    // 立體積木的繪製順序：由遠到近（較右、較上、較後的在後面先畫）
+    function solidDrawOrder(rods) {
+      const n = rods.length;
+      const bx = rods.map(r => {
+        const sp = getRodSpan(r.length, r.rotated);
+        const z = r.layer || 0;
+        return { id: r.id, x0: r.col, x1: r.col + sp.spanCols, y0: r.row, y1: r.row + sp.spanRows, z0: z, z1: z + getRodDepth(r.length, r.rotated) };
+      });
+      const behind = (a, b) => a.x1 <= b.x0 || a.y0 >= b.y1 || a.z0 >= b.z1;
+      const indeg = new Array(n).fill(0);
+      const adj = Array.from({ length: n }, () => []);
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+          if (i !== j && behind(bx[i], bx[j]) && !behind(bx[j], bx[i])) { adj[i].push(j); indeg[j]++; }
+        }
+      }
+      const done = new Array(n).fill(false);
+      const order = new Map();
+      for (let k = 0; k < n; k++) {
+        let pick = -1;
+        for (let i = 0; i < n; i++) {
+          if (done[i]) continue;
+          if (pick === -1) { pick = i; continue; }
+          const a = bx[i];
+          const b = bx[pick];
+          const better = indeg[i] < indeg[pick] ||
+            (indeg[i] === indeg[pick] && (a.z0 > b.z0 || (a.z0 === b.z0 && (a.y0 > b.y0 || (a.y0 === b.y0 && a.x0 < b.x0)))));
+          if (better) pick = i;
+        }
+        done[pick] = true;
+        order.set(bx[pick].id, k);
+        adj[pick].forEach(j => { indeg[j]--; });
+      }
+      return order;
+    }
+
+    function updateLayerLabel() {
+      const l = document.getElementById('layerLabel');
+      if (l) l.textContent = `第 ${state.layer} 層`;
+    }
+
+    // 調整前後層：有選取積木就移動它，否則只改「下一個放入的積木」所在層
+    function changeLayer(delta) {
+      const rod = state.placedRods.find(r => r.id === state.selectedRodId);
+      const next = Math.max(0, Math.min(40, (rod ? (rod.layer || 0) : state.layer) + delta));
+      if (rod) {
+        if (next === (rod.layer || 0)) return;
+        if (!isValidPlacement(rod.col, rod.row, rod.length, rod.rotated, rod.id, next)) {
+          showToast('那一層的這個位置已經有積木', '🚫');
+          return;
+        }
+        rod.layer = next;
+      }
+      state.layer = next;
+      updateLayerLabel();
+      renderBoard();
+    }
+
+    // 切換「長度積木 / 立體積木」：各自一張畫布，內容與視角分開保存
+    function setInventoryZone(zone) {
+      if (zone !== state.inventoryZone) {
+        const old = state.inventoryZone;
+        state.boards[old] = state.placedRods;
+        state.views[old] = { panX: state.panX, panY: state.panY, zoom: state.zoom };
+        state.inventoryZone = zone;
+        state.placedRods = state.boards[zone];
+        const v = state.views[zone];
+        state.panX = v.panX;
+        state.panY = v.panY;
+        state.zoom = v.zoom;
+        state.selectedRodId = null;
+        state.dragSession = null;
+        applyUnit();
+      }
+      const on = 'flex-1 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-bold bg-white text-sky-700 shadow-sm transition';
+      const off = 'flex-1 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
+      document.getElementById('zoneRods').className = zone === 'rods' ? on : off;
+      document.getElementById('zoneSolids').className = zone === 'solids' ? on : off;
+      const solids = zone === 'solids';
+      document.getElementById('cmRulerHeader').classList.toggle('hidden', solids);
+      const board = document.getElementById('boardCanvas');
+      board.classList.toggle('no-grid', solids);
+      board.classList.toggle('rounded-t-xl', solids);
+      document.getElementById('layerControl').classList.add('hidden');
+      board.classList.toggle('hidden', solids);
+      document.getElementById('solidStage').classList.toggle('hidden', !solids);
+      document.getElementById('btnRotateSelected').textContent = solids ? '↻ 轉向' : '↻ 旋轉 90°';
+      document.getElementById('btnMoveMode').classList.toggle('hidden', !solids);
+      document.getElementById('btnExportImg').classList.toggle('hidden', !solids);
+      updateLayerLabel();
+      renderInventory();
+      if (solids) S3.activate(true); else applyPan();
+      renderBoard();
+      updateActionButtons();
+      document.getElementById('rodInventoryList').scrollTop = 0;
+    }
+
+    // 渲染左側積木盒（支援點擊立即放入與移動超過門檻後拖曳放入）
+    function renderInventory() {
+      const listEl = document.getElementById('rodInventoryList');
+      listEl.innerHTML = '';
+
+      (state.inventoryZone === 'solids' ? SOLID_LIST : [...ROD_SPECS, PLATE_SPEC]).forEach(spec => {
+        const count = state.remainingStock[spec.length];
+        const isOut = !state.infiniteStock && count <= 0;
+
+        const card = document.createElement('div');
+        card.className = `flex items-center justify-between gap-2 p-1.5 rounded-xl border transition ${
+          isOut
+            ? 'bg-slate-50 border-slate-200/60 opacity-55'
+            : 'bg-white border-slate-200 hover:border-sky-300 hover:shadow-xs'
+        }`;
+
+        const previewWidth = Math.max(24, spec.length * Math.min(state.baseUnit * 0.42, 16));
+        const rodBtn = document.createElement('button');
+        rodBtn.type = 'button';
+        rodBtn.disabled = isOut;
+        rodBtn.title = `點擊立即放入 ${spec.name}，或拖曳至畫布`;
+        rodBtn.className = 'flex items-center gap-2.5 text-left flex-1 min-w-0 disabled:cursor-not-allowed cursor-pointer';
+
+        const miniRod = document.createElement('span');
+        miniRod.className = `inline-flex items-center justify-center text-[11px] font-extrabold shrink-0 select-none ${spec.textClass}`;
+        miniRod.style.width = `${previewWidth}px`;
+        miniRod.style.height = '24px';
+        miniRod.style.backgroundColor = spec.bg;
+        miniRod.style.border = `1px solid ${spec.border}`;
+        miniRod.style.boxShadow = '0 2px 0 rgba(15,23,42,0.2)';
+        miniRod.textContent = `${spec.length}`;
+        if (spec.isPlate) {
+          miniRod.style.width = '30px';
+          miniRod.style.height = '30px';
+          miniRod.style.backgroundImage = 'linear-gradient(to right, rgba(255,255,255,0.85) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.85) 1px, transparent 1px)';
+          miniRod.style.backgroundSize = '3px 3px';
+          miniRod.textContent = '';
+        }
+        if (spec.isSolid) {
+          miniRod.removeAttribute('style');
+          miniRod.className = 'inline-flex shrink-0 select-none';
+          miniRod.style.cssText = 'padding:2px 0';
+          miniRod.innerHTML = solidPreviewSVG(spec.length, spec.previewU);
+        }
+
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'text-xs sm:text-sm font-bold text-slate-700 truncate';
+        labelSpan.textContent = (spec.isPlate || spec.isSolid) ? spec.name : `${spec.length} cm`;
+
+        const colorHint = document.createElement('span');
+        colorHint.className = 'hidden sm:inline text-[11px] text-slate-400 truncate';
+        colorHint.textContent = spec.colorName;
+
+        rodBtn.appendChild(miniRod);
+        rodBtn.appendChild(labelSpan);
+        rodBtn.appendChild(colorHint);
+
+        // 點擊立即放入畫布（當未觸發拖曳門檻時）
+        rodBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          if (state.suppressCanvasClick) {
+            state.suppressCanvasClick = false;
+            return;
+          }
+          if (isOut) {
+            showToast(`${spec.length} cm 積木已經用完囉！可勾選「無限庫存」或退回畫布積木。`, '📦');
+            return;
+          }
+          addRodToBoardSmart(spec.length);
+        });
+
+        // 支援從積木盒拖曳至畫布（移動超過 INVENTORY_DRAG_THRESHOLD_PX 才啟動拖曳預覽）
+        rodBtn.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          if (isOut || state.inventoryZone === 'solids') return;
+          state.dragSession = {
+            source: 'inventory',
+            length: spec.length,
+            rotated: false,
+            startX: e.clientX,
+            startY: e.clientY,
+            layer: currentLayer(),
+            offsetX: getRodSpan(spec.length, false).spanCols * state.unitSize / 2,
+            offsetY: getRodSpan(spec.length, false).spanRows * state.unitSize / 2,
+            previewCol: null,
+            previewRow: null,
+            hasCrossedThreshold: false
+          };
+        });
+
+        card.appendChild(rodBtn);
+        listEl.appendChild(card);
+      });
+
+      document.getElementById('stockSummaryText').textContent = `畫布上已用：${state.inventoryZone === 'solids' ? S3.pieces.length : state.placedRods.length} 根`;
+    }
+
+    // 智慧尋找畫布上不重疊且不越界的合法格點放入積木
+    function addRodToBoardSmart(length) {
+      if (state.inventoryZone === 'solids') { S3.add(length); return; }
+      if (!state.infiniteStock && state.remainingStock[length] <= 0) {
+        showToast(`${length} cm 積木庫存不足`, '⚠️');
+        return;
+      }
+
+      const slot = findNearestValidSlot(length, false);
+      if (!slot) {
+        showToast('畫布空間已滿，可按「一鍵清除」或移除部分積木。', '📏');
+        return;
+      }
+
+      if (!state.infiniteStock) {
+        state.remainingStock[length] -= 1;
+      }
+
+      const newRod = {
+        id: `rod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        length,
+        col: slot.col,
+        row: slot.row,
+        rotated: false,
+        layer: currentLayer()
+      };
+
+      state.placedRods.push(newRod);
+      state.selectedRodId = newRod.id;
+
+      renderInventory();
+      renderBoard();
+      updateAnalysis();
+      updateActionButtons();
+    }
+
+    // 計算拖曳時的吸附與不重疊合法格點
+    function computeSnappedNonOverlappingPosition(rawLeftPx, rawTopPx, length, rotated, ignoreRodId = null, layer = 0) {
+      const { spanCols, spanRows } = getRodSpan(length, rotated);
+
+      let col = Math.round(rawLeftPx / state.unitSize);
+      let row = Math.round(rawTopPx / state.unitSize);
+
+      // 邊緣吸附：靠近相鄰積木邊緣時自動貼齊（前提是不重疊）
+      if (state.snapEdges) {
+        const snapThresholdPx = state.unitSize * 0.35;
+        for (const other of state.placedRods) {
+          if (other.id === ignoreRodId) continue;
+          const otherSpan = getRodSpan(other.length, other.rotated);
+
+          if (!rotated && !other.rotated && other.row === row && (other.layer || 0) === layer) {
+            const leftEdgePx = other.col * state.unitSize;
+            const rightEdgePx = (other.col + otherSpan.spanCols) * state.unitSize;
+
+            if (Math.abs((rawLeftPx + spanCols * state.unitSize) - leftEdgePx) < snapThresholdPx) {
+              col = other.col - spanCols;
+            }
+            if (Math.abs(rawLeftPx - rightEdgePx) < snapThresholdPx) {
+              col = other.col + otherSpan.spanCols;
+            }
+          }
+        }
+      }
+
+
+      // 若目標格點合法則直接採用；若已被其他積木佔用，尋找最近的不重疊合法格點
+      if (isValidPlacement(col, row, length, rotated, ignoreRodId, layer)) {
+        return { col, row };
+      }
+
+      const fallback = findNearestValidSlot(length, rotated, col, row, ignoreRodId, layer);
+      return fallback || null;
+    }
+
+    // 開始拖曳畫布上的積木
+    function startBoardRodDrag(e, rod) {
+      e.stopPropagation();
+      e.preventDefault();
+      state.selectedRodId = rod.id;
+      if (state.inventoryZone === 'solids') {
+        state.layer = rod.layer || 0;
+        updateLayerLabel();
+      }
+      updateActionButtons();
+
+      const boardRect = document.getElementById('boardCanvas').getBoundingClientRect();
+      const lay = rod.layer || 0;
+      const layShift = lay * SOLID_K * state.unitSize;
+      const rodLeft = rod.col * state.unitSize + layShift;
+      const rodTop = rod.row * state.unitSize - layShift;
+      const pointerXInBoard = e.clientX - boardRect.left - state.panX;
+      const pointerYInBoard = e.clientY - boardRect.top - state.panY;
+
+      state.dragSession = {
+        source: 'board',
+        rodId: rod.id,
+        length: rod.length,
+        rotated: rod.rotated,
+        layer: lay,
+        startX: e.clientX,
+        startY: e.clientY,
+        offsetX: pointerXInBoard - rodLeft,
+        offsetY: pointerYInBoard - rodTop,
+        previewCol: rod.col,
+        previewRow: rod.row,
+        hasCrossedThreshold: false
+      };
+
+      renderBoard();
+    }
+
+    // 根據游標位置更新拖曳預覽
+    function updateDragPreviewFromPointer(clientX, clientY) {
+      const session = state.dragSession;
+      if (!session) return;
+
+      const movedDist = Math.hypot(clientX - session.startX, clientY - session.startY);
+      const threshold = session.source === 'inventory'
+        ? INVENTORY_DRAG_THRESHOLD_PX
+        : BOARD_DRAG_THRESHOLD_PX;
+
+      if (!session.hasCrossedThreshold) {
+        if (movedDist < threshold) return;
+        session.hasCrossedThreshold = true;
+        session.lastX = clientX;
+        session.lastY = clientY;
+        requestAnimationFrame(autoScrollLoop);
+      }
+      session.lastX = clientX;
+      session.lastY = clientY;
+
+      const boardEl = document.getElementById('boardCanvas');
+      const rect = boardEl.getBoundingClientRect();
+
+      const insideX = clientX >= rect.left - 24 && clientX <= rect.right + 24;
+      const insideY = clientY >= rect.top - 24 && clientY <= rect.bottom + 24;
+
+      if (!insideX || !insideY) {
+        session.previewCol = null;
+        session.previewRow = null;
+        renderBoard();
+        return;
+      }
+
+      const dragShift = (session.layer || 0) * SOLID_K * state.unitSize;
+      const relX = clientX - rect.left - state.panX - (session.offsetX || 0) - dragShift;
+      const relY = clientY - rect.top - state.panY - (session.offsetY || 0) + dragShift;
+
+      const snapped = computeSnappedNonOverlappingPosition(
+        relX,
+        relY,
+        session.length,
+        session.rotated,
+        session.rodId || null,
+        session.layer || 0
+      );
+
+      session.previewCol = snapped ? snapped.col : null;
+      session.previewRow = snapped ? snapped.row : null;
+      renderBoard();
+    }
+
+    // 結束拖曳
+    function finishDrag() {
+      const session = state.dragSession;
+      if (!session) return;
+      state.dragSession = null;
+
+      if (!session.hasCrossedThreshold) {
+        renderBoard();
+        return;
+      }
+
+      state.suppressCanvasClick = true;
+      setTimeout(() => {
+        state.suppressCanvasClick = false;
+      }, 60);
+
+      if (session.previewCol !== null && session.previewRow !== null) {
+        if (session.source === 'inventory') {
+          if (!isValidPlacement(session.previewCol, session.previewRow, session.length, session.rotated, null, session.layer || 0)) {
+            showToast('該位置已有積木或超出畫布範圍', '🚫');
+          } else if (state.infiniteStock || state.remainingStock[session.length] > 0) {
+            if (!state.infiniteStock) {
+              state.remainingStock[session.length] -= 1;
+            }
+            const newRod = {
+              id: `rod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              length: session.length,
+              col: session.previewCol,
+              row: session.previewRow,
+              rotated: false,
+              layer: session.layer || 0
+            };
+            state.placedRods.push(newRod);
+            state.selectedRodId = newRod.id;
+          } else {
+            showToast(`${session.length} cm 積木已經用完囉！`, '📦');
+          }
+        } else if (session.source === 'board') {
+          const target = state.placedRods.find(r => r.id === session.rodId);
+          if (target && isValidPlacement(session.previewCol, session.previewRow, target.length, target.rotated, target.id, target.layer || 0)) {
+            target.col = session.previewCol;
+            target.row = session.previewRow;
+          }
+        }
+      }
+
+      renderInventory();
+      renderBoard();
+      updateAnalysis();
+      updateActionButtons();
+    }
+
+    // 渲染畫布上的積木與拖曳預覽（世界座標，平移由 applyPan 處理）
+    function renderBoard() {
+      const world = document.getElementById('boardWorld');
+      world.innerHTML = '';
+      const order = state.inventoryZone === 'solids' ? solidDrawOrder(state.placedRods) : new Map();
+
+      const ds = state.dragSession;
+      if (ds && ds.hasCrossedThreshold && ds.previewCol !== null && ds.previewRow !== null) {
+        const spec = getSpec(ds.length);
+        const { spanCols, spanRows } = getRodSpan(ds.length, ds.rotated);
+        const gsh = (ds.layer || 0) * SOLID_K * state.unitSize;
+        const ghost = document.createElement('div');
+        ghost.style.cssText = `position:absolute;left:${ds.previewCol * state.unitSize + gsh}px;top:${ds.previewRow * state.unitSize - gsh}px;width:${spanCols * state.unitSize}px;height:${spanRows * state.unitSize}px;background-color:${spec ? spec.bg : '#38bdf8'};opacity:0.35;border:2px dashed #0284c7;border-radius:0;pointer-events:none;z-index:9999`;
+        world.appendChild(ghost);
+      }
+
+      state.placedRods.forEach(rod => {
+        const spec = getSpec(rod.length);
+        if (!spec) return;
+
+        const isDraggingThis = ds && ds.hasCrossedThreshold && ds.source === 'board' && ds.rodId === rod.id;
+        const displayCol = isDraggingThis && ds.previewCol !== null ? ds.previewCol : rod.col;
+        const displayRow = isDraggingThis && ds.previewRow !== null ? ds.previewRow : rod.row;
+
+        const { spanCols, spanRows } = getRodSpan(rod.length, rod.rotated);
+        const shX = (rod.layer || 0) * SOLID_K * state.unitSize;
+        const zi = 10 + 2 * (order.get(rod.id) || 0);
+        const el = document.createElement('div');
+        el.className = [
+          'wooden-rod',
+          spec.isLight ? 'is-light-rod' : '',
+          spec.isSolid ? 'is-solid' : '',
+          rod.id === state.selectedRodId ? 'is-selected' : '',
+          isDraggingThis ? 'is-dragging' : ''
+        ].filter(Boolean).join(' ');
+
+        el.style.left = `${displayCol * state.unitSize + shX}px`;
+        el.style.top = `${displayRow * state.unitSize - shX}px`;
+        el.style.width = `${spanCols * state.unitSize}px`;
+        el.style.height = `${spanRows * state.unitSize}px`;
+        el.style.backgroundColor = spec.bg;
+        el.style.border = `1px solid ${spec.border}`;
+        el.style.zIndex = isSolid(rod) ? String(zi + 1) : (rod.id === state.selectedRodId ? '25' : '10');
+
+        if (isSolid(rod)) {
+          el.innerHTML = solidFrontSVG(rod.length, rod.rotated, state.unitSize);
+          const back = document.createElement('div');
+          back.style.cssText = `position:absolute;left:${displayCol * state.unitSize + shX}px;top:${displayRow * state.unitSize - shX}px;width:${spanCols * state.unitSize}px;height:${spanRows * state.unitSize}px;z-index:${zi};pointer-events:none`;
+          back.innerHTML = solidBackSVG(rod.length, rod.rotated, state.unitSize);
+          world.appendChild(back);
+        } else if (isPlate(rod)) {
+          el.style.backgroundImage = 'linear-gradient(to right, rgba(255,255,255,0.8) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.8) 1px, transparent 1px)';
+          el.style.backgroundSize = `${state.unitSize}px ${state.unitSize}px`;
+        } else {
+          const ticks = document.createElement('div');
+          ticks.className = `rod-ticks ${rod.rotated ? 'is-vertical' : 'is-horizontal'}`;
+          for (let i = 0; i < rod.length; i++) {
+            const cell = document.createElement('div');
+            cell.className = 'rod-tick-cell';
+            cell.style.width = `${state.unitSize}px`;
+            cell.style.height = `${state.unitSize}px`;
+            ticks.appendChild(cell);
+          }
+          el.appendChild(ticks);
+        }
+
+        const label = document.createElement('span');
+        label.className = `rod-label ${spec.textClass}`;
+        label.textContent = isSolid(rod) ? '' : (isPlate(rod) ? '百格板' : (rod.length >= 2 ? `${rod.length}cm` : '1'));
+        el.appendChild(label);
+
+        el.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          startBoardRodDrag(e, rod);
+        });
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (state.suppressCanvasClick) return;
+          state.selectedRodId = rod.id;
+          renderBoard();
+          updateActionButtons();
+        });
+        el.addEventListener('dblclick', (e) => {
+          e.stopPropagation();
+          rotateSelectedRod();
+        });
+
+        world.appendChild(el);
+      });
+
+      renderTarget();
+    }
+
+    // 依垂直列分組計算長度與算式
+    function groupRodsByRow(rods) {
+      const map = new Map();
+      rods.forEach(rod => {
+        if (isPlate(rod) || isSolid(rod)) return;
+        const key = rod.row;
+        if (!map.has(key)) {
+          map.set(key, []);
+        }
+        map.get(key).push(rod);
+      });
+
+      const result = [];
+      Array.from(map.keys())
+        .sort((a, b) => a - b)
+        .forEach(rowIdx => {
+          const list = map.get(rowIdx).slice().sort((a, b) => a.col - b.col);
+          const totalCm = list.reduce((sum, item) => sum + item.length, 0);
+          result.push({
+            rowIndex: rowIdx,
+            rods: list,
+            totalCm
+          });
+        });
+
+      return result;
+    }
+
+    // 更新右側即時長度與算式分析
+    function updateAnalysis() {
+      return; // 右側算式分析已移除
+
+      const totalBadge = document.getElementById('totalRodsBadge');
+      const totalEqEl = document.getElementById('totalEquationText');
+      const rowListEl = document.getElementById('rowAnalysisList');
+
+      const rodsOnly = state.placedRods.filter(r => !isPlate(r));
+      const plateCount = state.placedRods.length - rodsOnly.length;
+      const count = rodsOnly.length;
+      totalBadge.textContent = `${count} 根積木` + (plateCount ? `＋${plateCount} 塊百格板` : '');
+
+      if (count === 0) {
+        totalEqEl.textContent = plateCount ? `已放 ${plateCount} 塊百格板（每塊 10 × 10 ＝ 100 格）` : '畫布目前為空白，請點擊左側積木開始拼組';
+        rowListEl.innerHTML = `
+          <div class="text-xs text-slate-400 italic py-4 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
+            畫布目前為空白，請點擊左側積木開始拼組
+          </div>
+        `;
+        return;
+      }
+
+      const totalSum = rodsOnly.reduce((acc, r) => acc + r.length, 0);
+      const parts = rodsOnly.map(r => `${r.length}`);
+      totalEqEl.textContent = count === 1
+        ? `${parts[0]} cm`
+        : `${parts.join(' + ')} = ${totalSum} cm`;
+      if (plateCount) totalEqEl.textContent += `（另有 ${plateCount} 塊百格板）`;
+
+      const rows = groupRodsByRow(state.placedRods);
+      rowListEl.innerHTML = '';
+
+      rows.forEach((row, idx) => {
+        const box = document.createElement('div');
+        box.className = 'p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1';
+
+        const header = document.createElement('div');
+        header.className = 'flex items-center justify-between text-xs';
+
+        const rowTitle = document.createElement('span');
+        rowTitle.className = 'font-bold text-slate-600';
+        rowTitle.textContent = `第 ${idx + 1} 列`;
+
+        const rowSum = document.createElement('span');
+        const hitsTarget = state.targetLength && row.totalCm === state.targetLength;
+        rowSum.className = `font-extrabold px-2 py-0.5 rounded-full ${
+          hitsTarget
+            ? 'bg-emerald-100 text-emerald-800'
+            : 'bg-sky-100 text-sky-800'
+        }`;
+        rowSum.textContent = hitsTarget ? `★ ${row.totalCm} cm（達標）` : `${row.totalCm} cm`;
+
+        header.appendChild(rowTitle);
+        header.appendChild(rowSum);
+
+        const formula = document.createElement('div');
+        formula.className = 'text-xs font-bold text-slate-800 break-words';
+        if (row.rods.length === 1) {
+          formula.textContent = `${row.rods[0].length} cm`;
+        } else {
+          formula.textContent = `${row.rods.map(item => item.length).join(' + ')} = ${row.totalCm} cm`;
+        }
+
+        box.appendChild(header);
+        box.appendChild(formula);
+        rowListEl.appendChild(box);
+      });
+    }
+
+    // 更新選取積木操作按鈕狀態
+    function updateActionButtons() {
+      if (state.inventoryZone === 'solids') {
+        const has = Boolean(S3.selected);
+        document.getElementById('btnRotateSelected').disabled = !has;
+        document.getElementById('btnDeleteSelected').disabled = !has;
+        return;
+      }
+      const selected = state.placedRods.find(r => r.id === state.selectedRodId);
+      const btnRotate = document.getElementById('btnRotateSelected');
+      const btnDel = document.getElementById('btnDeleteSelected');
+      const infoEl = document.getElementById('selectedRodInfo') || { textContent: '' };
+
+      const hasSelection = Boolean(selected);
+      btnRotate.disabled = !hasSelection;
+      btnDel.disabled = !hasSelection;
+
+      if (!selected) {
+        infoEl.textContent = '目前未選取積木（點擊積木可旋轉或退回）';
+        return;
+      }
+
+      const spec = getSpec(selected.length);
+      const dirText = selected.rotated ? '直向（90°）' : '橫向';
+      infoEl.textContent = `已選取：${selected.length} cm（${spec ? spec.colorName : ''}・${dirText}）— 位置第 ${selected.row + 1} 列、第 ${selected.col + 1} 格`;
+    }
+
+    // 旋轉選取的積木（含邊界與碰撞檢查及鄰近合法位置回退）
+    function rotateSelectedRod() {
+      if (state.inventoryZone === 'solids') { S3.rotate(); return; }
+      const rod = state.placedRods.find(r => r.id === state.selectedRodId);
+      if (!rod) return;
+
+      if (isPlate(rod) || (isSolid(rod) && !SOLID_SPECS[rod.length].rotatable)) {
+        showToast('這個積木是正方形，不需要旋轉', '🟨');
+        return;
+      }
+      const nextRotated = isSolid(rod) ? ((Number(rod.rotated) || 0) + 1) % SOLID_SPECS[rod.length].perms.length : !rod.rotated;
+      const rodLayer = rod.layer || 0;
+
+      // 1. 優先嘗試原地旋轉
+      if (isValidPlacement(rod.col, rod.row, rod.length, nextRotated, rod.id, rodLayer)) {
+        rod.rotated = nextRotated;
+        renderBoard();
+        updateActionButtons();
+        return;
+      }
+
+      // 2. 若原地因邊界或重疊受阻，嘗試尋找鄰近不重疊合法格點
+      const slot = findNearestValidSlot(rod.length, nextRotated, rod.col, rod.row, rod.id, rodLayer);
+      if (slot) {
+        rod.col = slot.col;
+        rod.row = slot.row;
+        rod.rotated = nextRotated;
+        renderBoard();
+        updateActionButtons();
+        showToast('已自動對齊相鄰空位並旋轉 90°', '↻');
+        return;
+      }
+
+      // 3. 皆無合法空間則保持原位並提示
+      showToast('目前空間不足或會與其他積木重疊，無法旋轉 90°', '🚫');
+    }
+
+    // 退回選取的積木到庫存
+    function deleteSelectedRod() {
+      if (state.inventoryZone === 'solids') { S3.remove(); return; }
+      const idx = state.placedRods.findIndex(r => r.id === state.selectedRodId);
+      if (idx === -1) return;
+
+      const [removed] = state.placedRods.splice(idx, 1);
+      if (!state.infiniteStock) {
+        state.remainingStock[removed.length] = Math.min(
+          DEFAULT_STOCK_COUNTS[removed.length] || 99,
+          (state.remainingStock[removed.length] || 0) + 1
+        );
+      }
+
+      state.selectedRodId = null;
+      renderInventory();
+      renderBoard();
+      updateAnalysis();
+      updateActionButtons();
+      showToast(`已將 ${removed.length} cm 積木退回積木盒`, '↩️');
+    }
+
+    // 一鍵清除畫布並還原庫存
+    function clearBoard() {
+      if (state.inventoryZone === 'solids') { S3.clear(); return; }
+      state.panX = 0;
+      state.panY = 0;
+      state.layer = 0;
+      updateLayerLabel();
+      applyPan();
+      state.placedRods = [];
+      state.selectedRodId = null;
+      state.dragSession = null;
+      initStock();
+      document.getElementById('challengeFeedback').classList.add('hidden');
+      renderInventory();
+      renderBoard();
+      updateAnalysis();
+      updateActionButtons();
+      showToast('已一鍵清除畫布', '🧹');
+    }
+
+    // 渲染挑戰關卡內容
+    function renderChallenge() {
+      const challenge = CHALLENGES[state.challengeIndex];
+      document.getElementById('challengeProgressBadge').textContent = `第 ${state.challengeIndex + 1} / ${CHALLENGES.length} 關`;
+      document.getElementById('challengeTitle').textContent = challenge.title;
+      document.getElementById('challengeDesc').textContent = challenge.desc;
+      document.getElementById('challengeHintText').textContent = challenge.hint;
+      document.getElementById('challengeFeedback').classList.add('hidden');
+
+      if (challenge.targetLength) {
+        state.targetLength = challenge.targetLength;
+      } else {
+        state.targetLength = null;
+      }
+      renderBoard();
+      updateAnalysis();
+    }
+
+    // 挑戰模式才顯示右欄；自由創作時畫布佔滿右側
+    function setSideLayout(showSide) {
+      document.getElementById('sidePanel').classList.toggle('hidden', !showSide);
+      const sec = document.getElementById('canvasSection');
+      sec.classList.toggle('lg:col-span-9', !showSide);
+      sec.classList.toggle('lg:col-span-6', showSide);
+    }
+
+    // 切換模式（自由創作 / 教學挑戰）
+    function setAppMode(nextMode) {
+      state.mode = nextMode;
+      const tabFree = document.getElementById('tabFreeMode');
+      const tabChallenge = document.getElementById('tabChallengeMode');
+      const challengePanel = document.getElementById('challengePanel');
+
+      if (nextMode === 'free') {
+        tabFree.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-white text-sky-700 shadow-sm';
+        tabChallenge.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900';
+        challengePanel.classList.add('hidden');
+        document.getElementById('zoneTabs').classList.remove('hidden');
+        setSideLayout(false);
+        state.targetLength = null;
+        renderTarget();
+      } else {
+        tabChallenge.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-white text-indigo-700 shadow-sm';
+        tabFree.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900';
+        challengePanel.classList.remove('hidden');
+        setInventoryZone('rods');
+        document.getElementById('zoneTabs').classList.add('hidden');
+        setSideLayout(true);
+        renderChallenge();
+      }
+    }
+
+
+    // 指標抬起或取消：維護雙指縮放狀態
+    function releasePointer(e) {
+      if (!state.pointers.has(e.pointerId)) return;
+      state.pointers.delete(e.pointerId);
+      if (state.pinch && state.pointers.size < 2) {
+        state.pinch = null;
+        const rest = Array.from(state.pointers.values())[0];
+        // 剩一指時接續平移，避免跳動，也不當成「點空白」
+        state.panSession = rest ? { startX: rest.x, startY: rest.y, panX0: state.panX, panY0: state.panY, moved: true } : null;
+      }
+    }
+
+    // 綁定所有事件
+    function bindEvents() {
+      window.addEventListener('pointermove', (e) => {
+        if (state.pointers.has(e.pointerId)) {
+          state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+        if (state.pinch && state.pointers.size >= 2 && !state.dragSession) {
+          const rect = document.getElementById('boardCanvas').getBoundingClientRect();
+          const [p1, p2] = Array.from(state.pointers.values());
+          const mx = (p1.x + p2.x) / 2 - rect.left;
+          const my = (p1.y + p2.y) / 2 - rect.top;
+          const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+          state.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, state.pinch.z0 * d / state.pinch.d0));
+          applyUnit();
+          state.panX = mx - state.pinch.wx * state.unitSize;
+          state.panY = my - state.pinch.wy * state.unitSize;
+          applyPan();
+          renderBoard();
+          return;
+        }
+        if (state.dragSession) {
+          updateDragPreviewFromPointer(e.clientX, e.clientY);
+        } else if (state.panSession) {
+          const p = state.panSession;
+          const dx = e.clientX - p.startX;
+          const dy = e.clientY - p.startY;
+          if (!p.moved && Math.hypot(dx, dy) < BOARD_DRAG_THRESHOLD_PX) return;
+          p.moved = true;
+          state.panX = p.panX0 + dx;
+          state.panY = p.panY0 + dy;
+          applyPan();
+        }
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        releasePointer(e);
+        if (state.dragSession) {
+          finishDrag();
+        }
+        if (state.panSession) {
+          const moved = state.panSession.moved;
+          state.panSession = null;
+          document.getElementById('boardCanvas').style.cursor = '';
+          if (!moved && state.selectedRodId) {
+            state.selectedRodId = null;
+            renderBoard();
+            updateActionButtons();
+          }
+        }
+      });
+
+      window.addEventListener('pointercancel', (e) => {
+        releasePointer(e);
+        state.panSession = null;
+        if (state.dragSession) {
+          state.dragSession = null;
+          renderBoard();
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        updateResponsiveMetrics();
+        renderInventory();
+      });
+
+      // 鍵盤快速鍵（R 旋轉、Delete / Backspace 退回）
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+          return;
+        }
+        if (!state.selectedRodId) return;
+        if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          rotateSelectedRod();
+        } else if (e.key === 'Delete' || e.key === 'Backspace') {
+          e.preventDefault();
+          deleteSelectedRod();
+        }
+      });
+
+      // 模式切換
+      document.getElementById('tabFreeMode').addEventListener('click', () => setAppMode('free'));
+      document.getElementById('tabChallengeMode').addEventListener('click', () => setAppMode('challenge'));
+
+      // 操作說明
+      document.getElementById('btnToggleHelp').addEventListener('click', () => {
+        document.getElementById('helpBanner').classList.toggle('hidden');
+      });
+      document.getElementById('btnCloseHelp').addEventListener('click', () => {
+        document.getElementById('helpBanner').classList.add('hidden');
+      });
+
+      // 一鍵清除與庫存設定
+      document.getElementById('btnClearBoard').addEventListener('click', clearBoard);
+      document.getElementById('btnCanvasClear').addEventListener('click', clearBoard);
+
+      // 邊緣吸附
+      document.getElementById('btnResetView').addEventListener('click', () => {
+        if (state.inventoryZone === 'solids') { S3.resetView(); return; }
+        state.panX = 0;
+        state.panY = 0;
+        applyPan();
+      });
+
+      // 在畫布空白處拖曳平移；沒移動就視為點擊空白（取消選取）
+      const boardEl = document.getElementById('boardCanvas');
+      boardEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        if (state.dragSession) return;
+        const rect = boardEl.getBoundingClientRect();
+        state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (state.pointers.size === 2) {
+          const [p1, p2] = Array.from(state.pointers.values());
+          const mx = (p1.x + p2.x) / 2 - rect.left;
+          const my = (p1.y + p2.y) / 2 - rect.top;
+          state.panSession = null;
+          state.pinch = {
+            d0: Math.max(1, Math.hypot(p1.x - p2.x, p1.y - p2.y)),
+            z0: state.zoom,
+            wx: (mx - state.panX) / state.unitSize,
+            wy: (my - state.panY) / state.unitSize
+          };
+        } else if (state.pointers.size === 1) {
+          state.panSession = { startX: e.clientX, startY: e.clientY, panX0: state.panX, panY0: state.panY, moved: false };
+          boardEl.style.cursor = 'grabbing';
+        }
+      });
+      boardEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (state.dragSession) return;
+        const unit = e.deltaMode === 1 ? 16 : 1;
+        const k = e.ctrlKey ? 0.01 : 0.0015;
+        const rect = boardEl.getBoundingClientRect();
+        setZoom(state.zoom * Math.exp(-e.deltaY * unit * k), e.clientX - rect.left, e.clientY - rect.top);
+      }, { passive: false });
+
+      document.getElementById('btnZoomIn').addEventListener('click', () => setZoom(state.zoom * 1.25));
+      document.getElementById('btnZoomOut').addEventListener('click', () => setZoom(state.zoom / 1.25));
+      document.getElementById('btnZoomReset').addEventListener('click', () => setZoom(1));
+      document.getElementById('zoneRods').addEventListener('click', () => setInventoryZone('rods'));
+      document.getElementById('zoneSolids').addEventListener('click', () => setInventoryZone('solids'));
+      (function () {
+        const btn = document.getElementById('btnMoveMode');
+        const base = 'px-2.5 py-1.5 rounded-xl text-xs font-bold border transition ';
+        const paint = () => {
+          const g = S3.groupMode;
+          btn.textContent = g ? '🔗 一起搬動' : '✂ 單塊搬動';
+          btn.className = (state.inventoryZone === 'solids' ? '' : 'hidden ') + base + (g
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+            : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100');
+        };
+        btn.addEventListener('click', () => {
+          const g = S3.toggleMode();
+          paint();
+          showToast(g ? '一起搬動：貼在一起的積木會一起移動' : '單塊搬動：一次只搬你點到的那一塊，可以把積木拆開', g ? '🔗' : '✂️');
+        });
+      })();
+      (function () {
+        // 匯出立體畫布為 PNG：優先用平台的下載功能（發佈頁面中才能存檔），沒有時退回一般下載
+        let dl = null;
+        Promise.resolve().then(() => (window.claude && window.claude.use) ? window.claude.use('downloads') : null).then(d => { dl = d || null; }).catch(() => {});
+        document.getElementById('btnExportImg').addEventListener('click', async () => {
+          const blob = await S3.exportBlob();
+          if (!blob) { showToast('目前沒有可匯出的畫面', '⚠️'); return; }
+          const d = new Date(), z = n => String(n).padStart(2, '0');
+          const name = `solid-blocks-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`;
+          try {
+            if (dl) {
+              await dl.save({ filename: name, data: blob });
+              showToast('已匯出圖檔', '📷');
+            } else {
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(blob); a.download = name;
+              document.body.appendChild(a); a.click(); a.remove();
+              setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+              showToast('已匯出圖檔', '📷');
+            }
+          } catch (err) {
+            if (err && err.code === 'declined') return;
+            showToast('匯出失敗，請稍後再試', '⚠️');
+          }
+        });
+      })();
+      document.getElementById('btnLayerFront').addEventListener('click', () => changeLayer(-1));
+      document.getElementById('btnLayerBack').addEventListener('click', () => changeLayer(1));
+
+      document.getElementById('toggleSnapEdges').addEventListener('change', (e) => {
+        state.snapEdges = e.target.checked;
+      });
+
+      // 選取積木操作按鈕
+      document.getElementById('btnRotateSelected').addEventListener('click', rotateSelectedRod);
+      document.getElementById('btnDeleteSelected').addEventListener('click', deleteSelectedRod);
+
+      // 挑戰關卡控制
+      document.getElementById('btnPrevChallenge').addEventListener('click', () => {
+        state.challengeIndex = (state.challengeIndex - 1 + CHALLENGES.length) % CHALLENGES.length;
+        renderChallenge();
+      });
+
+      document.getElementById('btnNextChallenge').addEventListener('click', () => {
+        state.challengeIndex = (state.challengeIndex + 1) % CHALLENGES.length;
+        renderChallenge();
+      });
+
+      document.getElementById('btnCheckChallenge').addEventListener('click', () => {
+        const challenge = CHALLENGES[state.challengeIndex];
+        const res = challenge.validate(state);
+        const fb = document.getElementById('challengeFeedback');
+        fb.classList.remove('hidden');
+        if (res.pass) {
+          fb.className = 'text-xs font-bold rounded-xl p-2.5 bg-emerald-100 text-emerald-900 border border-emerald-200';
+          fb.textContent = `🎉 ${res.msg}`;
+        } else {
+          fb.className = 'text-xs font-bold rounded-xl p-2.5 bg-amber-100 text-amber-900 border border-amber-200';
+          fb.textContent = `🔍 ${res.msg}`;
+        }
+      });
+    }
+
+    // 啟動初始化（預設空白畫布與預設無限庫存）
+    window.addEventListener('DOMContentLoaded', () => {
+      state.placedRods = [];
+      state.selectedRodId = null;
+      state.infiniteStock = true;
+      initStock();
+      bindEvents();
+      updateResponsiveMetrics();
+      if (window.ResizeObserver) {
+        new ResizeObserver(() => renderRuler()).observe(document.getElementById('boardCanvas'));
+      }
+      renderInventory();
+      updateAnalysis();
+      updateActionButtons();
+    });
+  </script>
+</body>
+</html>
