@@ -1427,8 +1427,12 @@
         rodBtn.appendChild(colorHint);
 
         // 點擊立即放入畫布（當未觸發拖曳門檻時）
+        rodBtn.style.touchAction = state.inventoryZone === 'solids' ? 'manipulation' : 'none';
+        let lastTouchAddAt = 0;
         rodBtn.addEventListener('click', (e) => {
           e.preventDefault();
+          // 觸控的點擊已經在 pointerup 加入過了，這裡就不重複加入
+          if (Date.now() - lastTouchAddAt < 700) return;
           if (state.suppressCanvasClick) {
             state.suppressCanvasClick = false;
             return;
@@ -1440,12 +1444,29 @@
           addRodToBoardSmart(spec.length);
         });
 
+        // iPad / iPhone Safari：手指輕點常帶一點抖動，或被當成雙擊縮放，導致 click 不觸發；改用 pointerup 自己判斷「輕點」就加入
+        let tapDown = null;
+        rodBtn.addEventListener('pointerdown', (e) => {
+          tapDown = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY };
+        });
+        rodBtn.addEventListener('pointercancel', () => { tapDown = null; });
+        rodBtn.addEventListener('pointerup', (e) => {
+          if (!tapDown) return;
+          const moved = Math.hypot(e.clientX - tapDown.x, e.clientY - tapDown.y);
+          tapDown = null;
+          const crossed = state.dragSession && state.dragSession.hasCrossedThreshold;
+          if (isOut || crossed || moved > 16) return;
+          lastTouchAddAt = Date.now();
+          addRodToBoardSmart(spec.length);
+        });
+
         // 支援從積木盒拖曳至畫布（移動超過 INVENTORY_DRAG_THRESHOLD_PX 才啟動拖曳預覽）
         rodBtn.addEventListener('pointerdown', (e) => {
           if (e.button !== 0 && e.pointerType === 'mouse') return;
           if (isOut || state.inventoryZone === 'solids') return;
           state.dragSession = {
             source: 'inventory',
+            pointerType: e.pointerType,
             length: spec.length,
             rotated: false,
             startX: e.clientX,
@@ -1584,7 +1605,7 @@
 
       const movedDist = Math.hypot(clientX - session.startX, clientY - session.startY);
       const threshold = session.source === 'inventory'
-        ? INVENTORY_DRAG_THRESHOLD_PX
+        ? (session.pointerType === 'mouse' ? INVENTORY_DRAG_THRESHOLD_PX : 16)
         : BOARD_DRAG_THRESHOLD_PX;
 
       if (!session.hasCrossedThreshold) {
