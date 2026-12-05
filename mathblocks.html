@@ -671,6 +671,17 @@
         state.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, BASE / cam.dist));
         applyUnit();
       }
+      // 觸控拖曳時一秒會有很多次 pointermove（兩指時更多），每次都重畢會卡頓：改成每一畫面只更新一次相機、縮放百分比最多每 0.16 秒更新一次
+      let camRaf = 0, unitTimer = 0, lastUnitAt = 0;
+      function scheduleCam() {
+        if (camRaf) return;
+        camRaf = requestAnimationFrame(() => { camRaf = 0; updateCam(); });
+      }
+      function syncZoomSoon() {
+        const now = performance.now();
+        if (now - lastUnitAt > 160) { lastUnitAt = now; syncZoom(); return; }
+        if (!unitTimer) unitTimer = setTimeout(() => { unitTimer = 0; lastUnitAt = performance.now(); syncZoom(); }, 170);
+      }
       function sync() {
         document.getElementById('stockSummaryText').textContent = `畫布上已用：${pieces.length} 根`;
         updateActionButtons();
@@ -775,7 +786,7 @@
         el.addEventListener('wheel', e => {
           e.preventDefault();
           cam.dist = Math.max(BASE / MAX_ZOOM, Math.min(BASE / MIN_ZOOM, cam.dist * Math.exp(e.deltaY * 0.001)));
-          syncZoom(); updateCam();
+          syncZoomSoon(); scheduleCam();
         }, { passive: false });
         el.addEventListener('pointerdown', e => {
           ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -806,7 +817,7 @@
             cam.dist = Math.max(BASE / MAX_ZOOM, Math.min(BASE / MIN_ZOOM, cam.dist * pinch.d / Math.max(d, 1)));
             panBy(mx - pinch.mx, my - pinch.my);
             pinch = { d, mx, my };
-            syncZoom(); updateCam();
+            syncZoomSoon(); scheduleCam();
             return;
           }
           if (drag) {
@@ -829,7 +840,7 @@
               cam.phi -= dy * 0.008;
               if (cam.phi > Math.PI) cam.phi -= 2 * Math.PI; else if (cam.phi < -Math.PI) cam.phi += 2 * Math.PI;
             }
-            updateCam();
+            scheduleCam();
           }
         });
         const up = e => {
