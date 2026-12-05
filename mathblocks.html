@@ -372,9 +372,9 @@
 
     <!-- 中央：拼組畫布 -->
     <section id="canvasSection" class="lg:col-span-9 bg-white/95 backdrop-blur rounded-2xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 flex flex-col gap-3 lg:h-full lg:min-h-0">
-      <!-- 畫布上方工具列 -->
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-2">
+      <!-- 畫布上方工具列：單一橫列，空間不夠時可左右滑動 -->
+      <div class="flex flex-nowrap items-center gap-2 whitespace-nowrap overflow-x-auto no-scrollbar">
+        <div class="flex flex-nowrap items-center gap-2 shrink-0">
           
           <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200 cursor-pointer">
             <input id="toggleSnapEdges" type="checkbox" checked class="rounded text-sky-600" />
@@ -397,7 +397,7 @@
         </div>
 
         <!-- 選取積木快速操作與一鍵清除 -->
-        <div class="flex flex-wrap items-center gap-1.5">
+        <div class="flex flex-nowrap items-center gap-1.5 shrink-0">
           <button id="btnMoveMode" type="button" class="hidden px-2.5 py-1.5 rounded-xl text-xs font-bold border transition bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100" title="切換：貼在一起的積木一起搬動，或一次只搬一塊（電腦上也可按住 Alt 暫時單塊搬動）">🔗 一起搬動</button>
           <button id="btnExportImg" type="button" class="hidden px-2.5 py-1.5 rounded-xl text-xs font-bold border transition bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100" title="把目前立體畫布的畫面存成 PNG 圖檔">📷 匯出圖檔</button>
           <button id="btnRotateSelected" type="button" disabled class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 disabled:opacity-40 disabled:pointer-events-none transition">
@@ -678,9 +678,13 @@
         camRaf = requestAnimationFrame(() => { camRaf = 0; updateCam(); });
       }
       function syncZoomSoon() {
-        const now = performance.now();
-        if (now - lastUnitAt > 160) { lastUnitAt = now; syncZoom(); return; }
-        if (!unitTimer) unitTimer = setTimeout(() => { unitTimer = 0; lastUnitAt = performance.now(); syncZoom(); }, 170);
+        // 拖曳時只更新百分比文字；會重算整頁版面的「單位大小」等手勢停下來後才更新
+        state.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, BASE / cam.dist));
+        const label = document.getElementById('btnZoomReset');
+        const txt = `${Math.round(state.zoom * 100)}%`;
+        if (label && label.textContent !== txt) label.textContent = txt;
+        clearTimeout(unitTimer);
+        unitTimer = setTimeout(() => { unitTimer = 0; syncZoom(); }, 250);
       }
       function sync() {
         document.getElementById('stockSummaryText').textContent = `畫布上已用：${pieces.length} 根`;
@@ -814,10 +818,17 @@
           if (pinch && ptrs.size >= 2) {
             const [a, b] = [...ptrs.values()];
             const d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-            cam.dist = Math.max(BASE / MAX_ZOOM, Math.min(BASE / MIN_ZOOM, cam.dist * pinch.d / Math.max(d, 1)));
+            const ratio = pinch.d / Math.max(d, 1);
+            let nd = pinch.d;
+            // 兩指平移時手指間距會有微小抖動，不要當成縮放；超過 0.8% 才算真的在縮放
+            if (Math.abs(ratio - 1) > 0.008) {
+              cam.dist = Math.max(BASE / MAX_ZOOM, Math.min(BASE / MIN_ZOOM, cam.dist * ratio));
+              nd = d;
+              syncZoomSoon();
+            }
             panBy(mx - pinch.mx, my - pinch.my);
-            pinch = { d, mx, my };
-            syncZoomSoon(); scheduleCam();
+            pinch = { d: nd, mx, my };
+            scheduleCam();
             return;
           }
           if (drag) {
